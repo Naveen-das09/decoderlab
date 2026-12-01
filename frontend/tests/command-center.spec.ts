@@ -202,8 +202,22 @@ test("runs the real surface preset and exports the replayable response", async (
     `${bundle.experiment.logical_failures.toLocaleString("en")} / 10,000`,
   );
   await expect(details.getByText("Wilson 95%", { exact: true })).toBeVisible();
-  expect(bundle.experiment.manifest.spec.seed).toBe(42);
-  expect(bundle.experiment.manifest.circuit_sha256).toMatch(/^[a-f0-9]{64}$/);
+  const manifest = bundle.experiment.manifest;
+  expect(manifest.spec.seed).toBe(42);
+  expect(manifest.circuit_sha256).toMatch(/^[a-f0-9]{64}$/);
+  const replay = details.getByRole("region", { name: "Reproduce this run" });
+  await expect(replay.locator("dt")).toHaveText([
+    "Seed",
+    "Stim version",
+    "PyMatching version",
+    "Circuit SHA-256",
+  ]);
+  await expect(replay.locator("dd")).toHaveText([
+    String(manifest.spec.seed),
+    manifest.library_versions.stim,
+    manifest.library_versions.pymatching,
+    manifest.circuit_sha256,
+  ]);
 
   const downloadEvent = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export run JSON" }).click();
@@ -232,4 +246,16 @@ test("runs the real surface preset and exports the replayable response", async (
     });
     await download.saveAs(`${screenshotDir}/surface-run.json`);
   }
+  await page.getByLabel("Chart JSON file").setInputFiles({
+    name: "surface-run.json",
+    mimeType: "application/json",
+    buffer: Buffer.concat(chunks),
+  });
+  await expect(details).toContainText(
+    "Source claims from the imported file are unverified.",
+  );
+  await expect(replay).toHaveCount(0);
+  await page.getByRole("button", { name: "Load illustrative data" }).click();
+  await expect(details).toContainText("Generated example data.");
+  await expect(replay).toHaveCount(0);
 });

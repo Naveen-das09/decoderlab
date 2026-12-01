@@ -31,7 +31,9 @@ The frontend sends a fixed request through its own loopback server. The preset
 runs 10,000 shots of distance-5, five-round rotated Z memory at seed 42 and
 uses 0.005 per Stim circuit-level channel. PyMatching decodes the sampled
 detectors. A shot fails if the predicted logical Z flip differs from the
-sampled logical flip. **Export run JSON** saves the response with the request,
+sampled logical flip. **Reproduce this run** shows the seed, engine versions and
+circuit hash from the completed local run. **Export run JSON** saves the response
+with the request,
 engine versions, and circuit hash. Replay by posting `experiment.manifest.spec`
 to `/api/v1/experiments/run-with-chart` on FastAPI. For matching counts use the
 same Stim version, platform/SIMD environment, and shot count.
