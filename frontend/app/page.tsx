@@ -16,6 +16,11 @@ import { LerPlot } from "./ler-plot";
 const count = new Intl.NumberFormat("en");
 const maxFileSize = 1024 * 1024;
 
+type SurfaceReplay = {
+  manifest: ReturnType<typeof parseSurfaceRun>["experiment"]["manifest"];
+  json: string;
+};
+
 function saveFile(name: string, contents: string, type: string) {
   const url = URL.createObjectURL(new Blob([contents], { type }));
   const link = document.createElement("a");
@@ -29,7 +34,7 @@ export default function CommandCenter() {
   const [loaded, setLoaded] = useState<{
     chart: ChartPayload;
     source: ChartSource;
-    runJson?: string;
+    run?: SurfaceReplay;
   } | null>(null);
   const [selected, setSelected] = useState(0);
   const [busy, setBusy] = useState<"import" | "run" | null>(null);
@@ -38,15 +43,16 @@ export default function CommandCenter() {
   const plot = useRef<SVGSVGElement>(null);
   const chart = loaded?.chart;
   const point = chart?.points[selected];
+  const run = loaded?.run;
 
   function showChart(
     chart: ChartPayload,
     source: ChartSource,
-    runJson?: string,
+    run?: SurfaceReplay,
   ) {
     setSelected(0);
     setError("");
-    setLoaded({ chart, source, runJson });
+    setLoaded({ chart, source, run });
   }
 
   async function importChart(event: ChangeEvent<HTMLInputElement>) {
@@ -82,7 +88,10 @@ export default function CommandCenter() {
         );
       }
       const run = parseSurfaceRun(data);
-      showChart(run.chart, "local", JSON.stringify(data, null, 2));
+      showChart(run.chart, "local", {
+        manifest: run.experiment.manifest,
+        json: JSON.stringify(data, null, 2),
+      });
     } catch (error) {
       setError(
         error instanceof Error &&
@@ -286,21 +295,48 @@ export default function CommandCenter() {
                     </dd>
                   </div>
                 </dl>
-                {loaded?.runJson && (
-                  <button
-                    className="button subtle"
-                    type="button"
-                    onClick={() => {
-                      if (loaded.runJson)
+                {run && (
+                  <section aria-labelledby="surface-replay-heading">
+                    <h3
+                      id="surface-replay-heading"
+                      className="mt-4 text-sm font-semibold"
+                    >
+                      Reproduce this run
+                    </h3>
+                    <dl className="metrics">
+                      <div>
+                        <dt>Seed</dt>
+                        <dd>{run.manifest.spec.seed}</dd>
+                      </div>
+                      <div>
+                        <dt>Stim version</dt>
+                        <dd>{run.manifest.library_versions.stim}</dd>
+                      </div>
+                      <div>
+                        <dt>PyMatching version</dt>
+                        <dd>{run.manifest.library_versions.pymatching}</dd>
+                      </div>
+                    </dl>
+                    <dl className="run-id">
+                      <dt className="muted">Circuit SHA-256</dt>
+                      <dd>
+                        <code>{run.manifest.circuit_sha256}</code>
+                      </dd>
+                    </dl>
+                    <button
+                      className="button subtle mt-4"
+                      type="button"
+                      onClick={() =>
                         saveFile(
                           "decoderlab-surface-run.json",
-                          loaded.runJson,
+                          run.json,
                           "application/json",
-                        );
-                    }}
-                  >
-                    Export run JSON
-                  </button>
+                        )
+                      }
+                    >
+                      Export run JSON
+                    </button>
+                  </section>
                 )}
                 {chart.run_id && (
                   <p className="run-id">
