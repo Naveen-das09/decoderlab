@@ -147,8 +147,10 @@ test("reports a failed local run and lets a researcher retry", async ({
   page,
 }) => {
   let attempts = 0;
+  const firstRequest = Promise.withResolvers<void>();
   await page.route("**/api/surface-preset", async (route) => {
     attempts++;
+    if (attempts === 1) await firstRequest.promise;
     await route.fulfill({
       status: 502,
       json: {
@@ -160,11 +162,18 @@ test("reports a failed local run and lets a researcher retry", async ({
   const run = page.getByRole("button", { name: "Run surface-code preset" });
   await run.focus();
   await page.keyboard.press("Enter");
+  await expect.poll(() => attempts).toBe(1);
+  await expect(run).toBeDisabled();
+  await expect(run).toBeFocused();
+  await page.keyboard.press("Enter");
+  firstRequest.resolve();
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "FastAPI did not respond.",
   );
   await expect(run).toBeEnabled();
-  await run.click();
+  await expect(run).toBeFocused();
+  expect(attempts).toBe(1);
+  await page.keyboard.press("Enter");
   await expect.poll(() => attempts).toBe(2);
   await expect(page.getByText("No experiment data loaded")).toBeVisible();
 });
