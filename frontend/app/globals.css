@@ -153,7 +153,8 @@ a:focus-visible,
   cursor: pointer;
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled="true"] {
   opacity: 0.5;
   cursor: wait;
 }
@@ -164,7 +165,7 @@ a:focus-visible,
   border-color: transparent;
 }
 
-.button.primary:hover:not(:disabled) {
+.button.primary:hover:not(:disabled, [aria-disabled="true"]) {
   background: #a0e7ea;
 }
 

@@ -75,6 +75,7 @@ export default function CommandCenter() {
   }
 
   async function runSurfacePreset() {
+    if (busy !== null) return;
     setBusy("run");
     setError("");
     try {
@@ -155,7 +156,7 @@ export default function CommandCenter() {
             <button
               className="button primary"
               type="button"
-              disabled={busy !== null}
+              aria-disabled={busy !== null}
               aria-describedby="surface-preset-description"
               onClick={runSurfacePreset}
             >
