@@ -15,11 +15,14 @@ build/
 .env.*
 !.env.example
 
-# Generated local artifacts & DBs
+# Generated local artifacts & DBs (keep curated v1_seed bundle tracked)
 *.db
 *.sqlite
 *.sqlite3
 artifacts/
+!bundles/v1_seed/catalog.db
+!bundles/v1_seed/artifacts/
+!bundles/v1_seed/artifacts/**
 hpc_out/
 data/generated/
 

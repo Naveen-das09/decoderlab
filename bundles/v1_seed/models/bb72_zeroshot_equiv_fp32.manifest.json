@@ -1,0 +1,30 @@
+{
+  "model_id": "bb72_zeroshot_equiv_fp32",
+  "arch": "equivariant_mpnn",
+  "code_config": {
+    "family": "bb",
+    "preset": "bb72",
+    "distance": null,
+    "params": {}
+  },
+  "basis": "Z",
+  "source_code_preset": "bb18",
+  "precision": "fp32",
+  "hidden_dim": 32,
+  "num_iters": 3,
+  "num_orbits": 6,
+  "num_params": 44609,
+  "file_size_kb": 285.240234375,
+  "onnx_path": "models/bb72_zeroshot_equiv_fp32.onnx",
+  "gate_g5": {
+    "gate": "G5",
+    "passed": true,
+    "detail": "PASS: exact equivariance verified across 2 automorphism generator(s) (max_abs_err=0.00e+00 < 1e-04)",
+    "metrics": {
+      "max_abs_err": 0.0,
+      "atol": 0.0001,
+      "num_generators": 2
+    }
+  },
+  "created_at": "2026-12-07T22:30:22.104722Z"
+}

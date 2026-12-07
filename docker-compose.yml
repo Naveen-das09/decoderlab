@@ -1,0 +1,10 @@
+services:
+  decoderlab:
+    build: .
+    ports:
+      - "8000:7860"
+    environment:
+      - PORT=7860
+      - DECODERLAB_DB=/app/bundles/v1_seed/catalog.db
+      - DECODERLAB_MODELS_DIR=/app/bundles/v1_seed/models
+    restart: unless-stopped
