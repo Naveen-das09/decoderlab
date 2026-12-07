@@ -18,24 +18,29 @@ export function EChartBox({
 }: EChartBoxProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const instanceRef = useRef<echarts.ECharts | null>(null);
+  const chartRefOutRef = useRef(chartRefOut);
+  const optionRef = useRef(option);
+  chartRefOutRef.current = chartRefOut;
+  optionRef.current = option;
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const chart = echarts.init(el, undefined, { renderer });
     instanceRef.current = chart;
-    chartRefOut?.(chart);
+    chartRefOutRef.current?.(chart);
+    chart.setOption(optionRef.current, { notMerge: true });
 
     const ro = new ResizeObserver(() => chart.resize());
     ro.observe(el);
 
     return () => {
       ro.disconnect();
-      chartRefOut?.(null);
+      chartRefOutRef.current?.(null);
       chart.dispose();
       instanceRef.current = null;
     };
-  }, [renderer, chartRefOut]);
+  }, [renderer]);
 
   useEffect(() => {
     const chart = instanceRef.current;
