@@ -1,0 +1,23 @@
+suite_id: bb18_quickstart
+code:
+  family: bb
+  preset: bb18
+simulation_mode: code_capacity
+basis: Z
+rounds: 1
+noise_sweep:
+  - noise_type: depolarizing
+    p: 0.01
+  - noise_type: depolarizing
+    p: 0.03
+decoders:
+  - name: bposd
+    params:
+      max_iter: 20
+      osd_order: 0
+  - name: bplsd
+    params:
+      max_iter: 20
+      lsd_order: 0
+shots_per_point: 100
+seed: 42

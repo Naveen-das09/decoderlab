@@ -1,0 +1,22 @@
+suite_id: surface_d3_quickstart
+code:
+  family: surface
+  distance: 3
+simulation_mode: circuit_level
+basis: Z
+rounds: 3
+noise_sweep:
+  - noise_type: depolarizing
+    p: 0.002
+  - noise_type: depolarizing
+    p: 0.005
+decoders:
+  - name: mwpm
+    params:
+      erasure_aware: false
+  - name: bposd
+    params:
+      max_iter: 20
+      osd_order: 0
+shots_per_point: 100
+seed: 42
