@@ -196,6 +196,7 @@ class BPOSDDecoder(_BaseLDPCBPDecoder):
             channel_probs=channel_probs,
             max_iter=self.max_iter,
             bp_method=self.bp_method,
+            ms_scaling_factor=0.625,
             osd_method=self.osd_method,
             osd_order=self.osd_order,
         )
@@ -225,6 +226,7 @@ class BPLSDDecoder(_BaseLDPCBPDecoder):
             channel_probs=channel_probs,
             max_iter=self.max_iter,
             bp_method=self.bp_method,
+            ms_scaling_factor=0.625,
             lsd_method=self.lsd_method,
             lsd_order=self.lsd_order,
         )
