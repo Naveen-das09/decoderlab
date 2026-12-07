@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+
+# Local secrets & HPC config (never commit)
+.env
+.env.*
+!.env.example
+
+# Generated local artifacts & DBs
+*.db
+*.sqlite
+*.sqlite3
+artifacts/
+hpc_out/
+data/generated/
+
+# Frontend
+web/node_modules/
+web/dist/
+
+# macOS
+.DS_Store
