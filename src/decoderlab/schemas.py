@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 SimulationMode = Literal["code_capacity", "phenomenological", "circuit_level"]
 Basis = Literal["X", "Z", "CSS"]
 NoiseType = Literal["depolarizing", "z_biased", "erasure", "crosstalk"]
-CodeFamilyName = Literal["surface", "hgp", "bb"]
+CodeFamilyName = Literal["surface", "hgp", "bb", "css"]
 
 
 class CodeConfig(BaseModel):
@@ -201,3 +201,15 @@ class QuantFlipRecord(BaseModel):
     mean_posterior_drift: float = Field(ge=0.0)
     max_posterior_drift: float = Field(ge=0.0)
     sample_flip_shots: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class CustomCodeRecord(BaseModel):
+    """Persisted user-defined algebraic CSS code registered in the local lab catalog."""
+
+    code_id: str = Field(min_length=2, max_length=64)
+    label: str
+    code_config: CodeConfig
+    n: int = Field(ge=1)
+    k: int = Field(ge=1)
+    d_nominal: int | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

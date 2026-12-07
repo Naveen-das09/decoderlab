@@ -11,6 +11,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from decoderlab.schemas import (
+    CustomCodeRecord,
     LatencyProfileRecord,
     ModelManifest,
     QuantFlipRecord,
@@ -90,6 +91,16 @@ class RunStore:
                 CREATE TABLE IF NOT EXISTS agent_traces (
                     trace_id TEXT PRIMARY KEY,
                     suite_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    record_json TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS custom_codes (
+                    code_id TEXT PRIMARY KEY,
+                    family TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     record_json TEXT NOT NULL
                 )
@@ -304,3 +315,47 @@ class RunStore:
         with self._connect() as conn:
             rows = conn.execute(sql, params).fetchall()
         return [json.loads(r["record_json"]) for r in rows]
+
+    def save_custom_code(self, record: CustomCodeRecord) -> str:
+        """Persist a verified user-defined algebraic CSS code into SQLite."""
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO custom_codes (
+                    code_id, family, created_at, record_json
+                ) VALUES (?, ?, ?, ?)
+                """,
+                (
+                    record.code_id,
+                    record.code_config.family,
+                    record.created_at.isoformat(),
+                    record.model_dump_json(),
+                ),
+            )
+        return record.code_id
+
+    def get_custom_code(self, code_id: str) -> CustomCodeRecord | None:
+        """Fetch a saved custom code by its code_id (returns None if not found)."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT record_json FROM custom_codes WHERE code_id = ?", (code_id.lower().strip(),)
+            ).fetchone()
+        if row is None:
+            return None
+        return CustomCodeRecord.model_validate_json(row["record_json"])
+
+    def list_custom_codes(self) -> list[CustomCodeRecord]:
+        """List all persisted custom codes ordered by creation time."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT record_json FROM custom_codes ORDER BY created_at ASC"
+            ).fetchall()
+        return [CustomCodeRecord.model_validate_json(r["record_json"]) for r in rows]
+
+    def delete_custom_code(self, code_id: str) -> bool:
+        """Delete a saved custom code by code_id. Returns True if a row was removed."""
+        with self._connect() as conn:
+            cur = conn.execute(
+                "DELETE FROM custom_codes WHERE code_id = ?", (code_id.lower().strip(),)
+            )
+            return cur.rowcount > 0

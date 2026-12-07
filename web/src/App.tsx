@@ -83,11 +83,14 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const refreshCatalog = async () => {
+    const [h, p] = await Promise.all([api.health(), api.codePresets()]);
+    setHealth(h);
+    setPresets(p.presets);
+  };
+
   useEffect(() => {
-    void Promise.all([api.health(), api.codePresets()]).then(([h, p]) => {
-      setHealth(h);
-      setPresets(p.presets);
-    });
+    void refreshCatalog();
   }, []);
 
   const handleOpenInDebugger = (cfg: CodeConfig) => {
@@ -414,16 +417,20 @@ export function App() {
               selectedPresetId={selectedPresetId}
               onSelectPresetId={setSelectedPresetId}
               onOpenInDebugger={handleOpenInDebugger}
+              onCodesChanged={() => void refreshCatalog()}
             />
           )}
           {tab === "arena" && (
             <QuantLatencyArena
               theme={theme}
+              presets={presets}
               onInspectShotInDebugger={(r) => void handleInspectRunInDebugger(r)}
               onInspectFlipInDebugger={handleInspectFlipInDebugger}
             />
           )}
-          {tab === "debugger" && <PrecisionDebuggerAgent initialTarget={debuggerTarget} />}
+          {tab === "debugger" && (
+            <PrecisionDebuggerAgent presets={presets} initialTarget={debuggerTarget} />
+          )}
         </main>
       </div>
 

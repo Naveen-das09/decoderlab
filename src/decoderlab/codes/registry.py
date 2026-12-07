@@ -6,6 +6,7 @@ from typing import Any
 
 from decoderlab.codes.base import CodeAlgebraError, CodeFamily, CodeInstance
 from decoderlab.codes.bb import BB_PRESETS, BivariateBicycleCode
+from decoderlab.codes.css import CustomCSSCode
 from decoderlab.codes.hgp import HGP_PRESETS, HypergraphProductCode
 from decoderlab.codes.surface import RotatedSurfaceCode
 from decoderlab.schemas import CodeConfig
@@ -14,6 +15,7 @@ _FAMILIES: dict[str, CodeFamily] = {
     "surface": RotatedSurfaceCode(),
     "hgp": HypergraphProductCode(),
     "bb": BivariateBicycleCode(),
+    "css": CustomCSSCode(),
 }
 
 _PRESET_SHORTCUTS: dict[str, CodeConfig] = {
@@ -29,14 +31,30 @@ _PRESET_SHORTCUTS: dict[str, CodeConfig] = {
 }
 
 
-def resolve_preset_config(preset_name: str) -> CodeConfig:
-    """Resolve a human-friendly preset key (e.g. 'bb72', 'surface_d5') to a CodeConfig."""
+def resolve_preset_config(preset_name: str, store: Any | None = None) -> CodeConfig:
+    """Resolve a preset key (e.g. 'bb72') or a persisted custom code ID to a CodeConfig."""
     key = preset_name.lower().strip()
-    if key not in _PRESET_SHORTCUTS:
-        raise CodeAlgebraError(
-            f"Unknown code preset '{preset_name}'. Available: {sorted(_PRESET_SHORTCUTS)}"
-        )
-    return _PRESET_SHORTCUTS[key]
+    if key in _PRESET_SHORTCUTS:
+        return _PRESET_SHORTCUTS[key]
+    if store is not None:
+        custom = store.get_custom_code(key)
+        if custom is not None and isinstance(custom.code_config, CodeConfig):
+            return custom.code_config
+    raise CodeAlgebraError(
+        f"Unknown code preset '{preset_name}'. Available built-ins: {sorted(_PRESET_SHORTCUTS)}"
+    )
+
+
+def code_config_label(cfg: CodeConfig) -> str:
+    """Return canonical identifier string for any built-in or custom CodeConfig."""
+    if cfg.preset:
+        return cfg.preset
+    custom_name = cfg.params.get("name")
+    if isinstance(custom_name, str) and custom_name.strip():
+        return custom_name.strip()
+    if cfg.distance is not None:
+        return f"{cfg.family}_d{cfg.distance}"
+    return cfg.family
 
 
 def build_code(config: CodeConfig) -> CodeInstance:

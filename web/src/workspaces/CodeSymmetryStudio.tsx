@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  BookmarkPlus,
   CheckCircle2,
   Cpu,
   Grid3X3,
   Layers,
   Sliders,
+  Trash2,
 } from "lucide-react";
 import { api, type CodeConfig, type CodeInspectResponse, type CodePreset } from "../api/client";
 
@@ -26,13 +28,17 @@ interface CodeSymmetryStudioProps {
   selectedPresetId: string;
   onSelectPresetId: (id: string) => void;
   onOpenInDebugger: (config: CodeConfig) => void;
+  onCodesChanged?: () => void;
 }
+
+const STEANE_MATRIX = "1,0,1,0,1,0,1\n0,1,1,0,0,1,1\n0,0,0,1,1,1,1";
 
 export function CodeSymmetryStudio({
   presets,
   selectedPresetId,
   onSelectPresetId,
   onOpenInDebugger,
+  onCodesChanged,
 }: CodeSymmetryStudioProps) {
   const [data, setData] = useState<CodeInspectResponse | null>(null);
   const [activeConfig, setActiveConfig] = useState<CodeConfig>({ family: "bb", preset: "bb18" });
@@ -41,12 +47,17 @@ export function CodeSymmetryStudio({
   const [selectedData, setSelectedData] = useState<number | null>(null);
   const [selectedCheck, setSelectedCheck] = useState<number | null>(null);
   const [showCustom, setShowCustom] = useState(false);
-  const [customKind, setCustomKind] = useState<"bb" | "hgp">("bb");
+  const [customKind, setCustomKind] = useState<"bb" | "hgp" | "css">("bb");
   const [bbL, setBbL] = useState("3");
   const [bbM, setBbM] = useState("3");
   const [bbA, setBbA] = useState("1,0; 0,0; 0,1");
   const [bbB, setBbB] = useState("0,2; 0,0; 2,0");
   const [hgpSeed, setHgpSeed] = useState("1,1,0\n0,1,1");
+  const [cssHx, setCssHx] = useState(STEANE_MATRIX);
+  const [cssHz, setCssHz] = useState(STEANE_MATRIX);
+  const [saveCodeId, setSaveCodeId] = useState("my_custom_code");
+  const [savingCode, setSavingCode] = useState(false);
+  const [saveBanner, setSaveBanner] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -74,42 +85,90 @@ export function CodeSymmetryStudio({
     }
   }, [selectedPresetId, presets]);
 
+  const buildCustomConfigFromForm = (): CodeConfig => {
+    const parseMatrix = (raw: string) =>
+      raw
+        .trim()
+        .split("\n")
+        .filter((line) => line.trim().length > 0)
+        .map((row) =>
+          row
+            .split(/[,\s]+/)
+            .filter(Boolean)
+            .map((v) => parseInt(v.trim(), 10))
+        );
+
+    if (customKind === "bb") {
+      const parseTerms = (s: string) =>
+        s
+          .split(";")
+          .map((t) => t.trim())
+          .filter(Boolean)
+          .map((t) => t.split(",").map((x) => parseInt(x.trim(), 10)));
+      return {
+        family: "bb",
+        params: {
+          l: parseInt(bbL, 10),
+          m: parseInt(bbM, 10),
+          a_terms: parseTerms(bbA),
+          b_terms: parseTerms(bbB),
+        },
+      };
+    }
+    if (customKind === "hgp") {
+      const mat = parseMatrix(hgpSeed);
+      return {
+        family: "hgp",
+        params: { h1: mat, h2: mat },
+      };
+    }
+    return {
+      family: "css",
+      params: { hx: parseMatrix(cssHx), hz: parseMatrix(cssHz) },
+    };
+  };
+
   const handleBuildCustom = () => {
     try {
-      if (customKind === "bb") {
-        const parseTerms = (s: string) =>
-          s
-            .split(";")
-            .map((t) => t.trim())
-            .filter(Boolean)
-            .map((t) => t.split(",").map((x) => parseInt(x.trim(), 10)));
-        const cfg: CodeConfig = {
-          family: "bb",
-          params: {
-            l: parseInt(bbL, 10),
-            m: parseInt(bbM, 10),
-            a_terms: parseTerms(bbA),
-            b_terms: parseTerms(bbB),
-          },
-        };
-        void loadInspect(cfg);
-      } else {
-        const mat = hgpSeed
-          .trim()
-          .split("\n")
-          .map((row) =>
-            row
-              .split(",")
-              .map((v) => parseInt(v.trim(), 10))
-          );
-        const cfg: CodeConfig = {
-          family: "hgp",
-          params: { h1: mat, h2: mat },
-        };
-        void loadInspect(cfg);
-      }
+      setSaveBanner(null);
+      void loadInspect(buildCustomConfigFromForm());
     } catch (e) {
       setError(e instanceof Error ? e.message : "Invalid custom algebraic parameters");
+    }
+  };
+
+  const handleSaveCustomCode = async () => {
+    setSavingCode(true);
+    setError(null);
+    setSaveBanner(null);
+    try {
+      const cfg = buildCustomConfigFromForm();
+      const res = await api.saveCustomCode({
+        code_id: saveCodeId.trim() || "my_custom_code",
+        code_config: cfg,
+      });
+      await loadInspect(res.code.code_config);
+      onCodesChanged?.();
+      onSelectPresetId(res.code.code_id);
+      setSaveBanner(
+        `Saved "${res.code.code_id}" (${res.code.label}) to catalog.db — now selectable in Quant & Latency (+ New Experiment) and Precision Debugger.`
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to save custom code");
+    } finally {
+      setSavingCode(false);
+    }
+  };
+
+  const handleDeleteCustomCode = async (codeId: string) => {
+    try {
+      await api.deleteCustomCode(codeId);
+      onCodesChanged?.();
+      if (selectedPresetId === codeId) {
+        onSelectPresetId("bb18");
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to delete custom code");
     }
   };
 
@@ -210,20 +269,32 @@ export function CodeSymmetryStudio({
           {presets.map((p) => {
             const active = p.id === selectedPresetId && !showCustom;
             return (
-              <button
-                key={p.id}
-                onClick={() => {
-                  setShowCustom(false);
-                  onSelectPresetId(p.id);
-                }}
-                className={`font-mono-num rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                  active
-                    ? "bg-[var(--dl-primary)] text-[#0C1422]"
-                    : "border border-[var(--dl-border)] bg-[var(--dl-canvas)] text-[var(--dl-text)] hover:border-[var(--dl-primary)]/60"
-                }`}
-              >
-                {p.id}
-              </button>
+              <div key={p.id} className="inline-flex items-center">
+                <button
+                  onClick={() => {
+                    setShowCustom(false);
+                    onSelectPresetId(p.id);
+                  }}
+                  className={`font-mono-num rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                    active
+                      ? "bg-[var(--dl-primary)] text-[#0C1422]"
+                      : p.is_custom
+                        ? "border border-[var(--dl-success)]/50 bg-[var(--dl-success)]/10 text-[var(--dl-success)] hover:border-[var(--dl-success)]"
+                        : "border border-[var(--dl-border)] bg-[var(--dl-canvas)] text-[var(--dl-text)] hover:border-[var(--dl-primary)]/60"
+                  }`}
+                >
+                  {p.id}
+                </button>
+                {p.is_custom && (
+                  <button
+                    onClick={() => void handleDeleteCustomCode(p.id)}
+                    title={`Remove custom code ${p.id}`}
+                    className="ml-0.5 rounded p-1 text-[var(--dl-muted)] hover:text-[var(--dl-error)]"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
             );
           })}
           <button
@@ -295,13 +366,48 @@ export function CodeSymmetryStudio({
                 >
                   Hypergraph Product (H₁ ⊗ H₂)
                 </button>
+                <button
+                  onClick={() => setCustomKind("css")}
+                  className={`rounded px-2 py-0.5 ${
+                    customKind === "css" ? "bg-[var(--dl-primary)] text-[#0C1422] font-semibold" : "text-[var(--dl-muted)]"
+                  }`}
+                >
+                  Raw CSS (H_X, H_Z)
+                </button>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => {
+                  setCustomKind("css");
+                  setCssHx(STEANE_MATRIX);
+                  setCssHz(STEANE_MATRIX);
+                  setSaveCodeId("steane7");
+                  void loadInspect({
+                    family: "css",
+                    params: {
+                      hx: [
+                        [1, 0, 1, 0, 1, 0, 1],
+                        [0, 1, 1, 0, 0, 1, 1],
+                        [0, 0, 0, 1, 1, 1, 1],
+                      ],
+                      hz: [
+                        [1, 0, 1, 0, 1, 0, 1],
+                        [0, 1, 1, 0, 0, 1, 1],
+                        [0, 0, 0, 1, 1, 1, 1],
+                      ],
+                    },
+                  });
+                }}
+                className="rounded border border-[var(--dl-border)] px-2 py-1 text-[11px] text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
+              >
+                Try Steane [[7,1,3]] CSS
+              </button>
               <button
                 onClick={() => {
                   setCustomKind("hgp");
                   setHgpSeed("1,1,0\n0,1,1");
+                  setSaveCodeId("hgp13");
                   void loadInspect({
                     family: "hgp",
                     params: {
@@ -380,7 +486,7 @@ export function CodeSymmetryStudio({
                 />
               </label>
             </div>
-          ) : (
+          ) : customKind === "hgp" ? (
             <label className="flex flex-col gap-1 text-xs">
               <span className="text-[var(--dl-muted)]">
                 Classical Binary Seed Parity-Check Matrix H (rows separated by newline, comma-separated 0/1)
@@ -392,7 +498,63 @@ export function CodeSymmetryStudio({
                 className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] p-2 text-[var(--dl-text)]"
               />
             </label>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 text-xs md:grid-cols-2">
+              <label className="flex flex-col gap-1">
+                <span className="text-[var(--dl-muted)]">
+                  Raw Binary H_X Matrix (rows by newline, comma or space separated 0/1)
+                </span>
+                <textarea
+                  rows={4}
+                  value={cssHx}
+                  onChange={(e) => setCssHx(e.target.value)}
+                  className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] p-2 text-[var(--dl-text)]"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-[var(--dl-muted)]">
+                  Raw Binary H_Z Matrix (must satisfy H_X · H_Z^T = 0 mod 2)
+                </span>
+                <textarea
+                  rows={4}
+                  value={cssHz}
+                  onChange={(e) => setCssHz(e.target.value)}
+                  className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] p-2 text-[var(--dl-text)]"
+                />
+              </label>
+            </div>
           )}
+
+          {/* Persistent Lab Registration Strip */}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dl-border)] pt-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[var(--dl-muted)]">Register in Lab Catalog:</span>
+              <input
+                value={saveCodeId}
+                onChange={(e) => setSaveCodeId(e.target.value)}
+                placeholder="e.g. steane7, my_bb24"
+                className="font-mono-num w-44 rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2.5 py-1 text-[var(--dl-text)]"
+              />
+              <button
+                onClick={() => void handleSaveCustomCode()}
+                disabled={savingCode}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--dl-primary)] bg-[var(--dl-primary)]/15 px-3 py-1 font-semibold text-[var(--dl-primary)] hover:bg-[var(--dl-primary)]/25 disabled:opacity-50"
+              >
+                <BookmarkPlus className="h-3.5 w-3.5" />
+                {savingCode ? "Saving..." : "Save Code to Lab"}
+              </button>
+            </div>
+            <span className="text-[11px] text-[var(--dl-muted)]">
+              Saved codes immediately appear in Quant &amp; Latency (+ New Experiment), Precision Debugger, and CLI training.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {saveBanner && (
+        <div className="flex items-center gap-2 rounded-lg border border-[var(--dl-success)]/50 bg-[var(--dl-success)]/10 px-4 py-2 text-xs text-[var(--dl-success)]">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{saveBanner}</span>
         </div>
       )}
 

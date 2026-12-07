@@ -19,6 +19,7 @@ import {
   codeLabel,
   type CodeConfig,
   type CodeInspectResponse,
+  type CodePreset,
   type DiagnosisReport,
   type LiveDecodeResponse,
   type RunRecord,
@@ -33,10 +34,11 @@ export interface DeepLinkShot {
 }
 
 interface PrecisionDebuggerAgentProps {
+  presets: CodePreset[];
   initialTarget: DeepLinkShot | null;
 }
 
-export function PrecisionDebuggerAgent({ initialTarget }: PrecisionDebuggerAgentProps) {
+export function PrecisionDebuggerAgent({ presets, initialTarget }: PrecisionDebuggerAgentProps) {
   const [codeConfig, setCodeConfig] = useState<CodeConfig>(
     initialTarget?.codeConfig ?? { family: "bb", preset: "bb18" }
   );
@@ -284,7 +286,10 @@ export function PrecisionDebuggerAgent({ initialTarget }: PrecisionDebuggerAgent
                   value={codeLabel(codeConfig)}
                   onChange={(e) => {
                     const v = e.target.value;
-                    if (v.startsWith("surface_d")) {
+                    const found = presets.find((p) => p.id === v);
+                    if (found) {
+                      setCodeConfig(found.config);
+                    } else if (v.startsWith("surface_d")) {
                       setCodeConfig({ family: "surface", distance: parseInt(v.slice(9), 10) });
                     } else if (v.startsWith("hgp")) {
                       setCodeConfig({ family: "hgp", preset: v });
@@ -294,10 +299,11 @@ export function PrecisionDebuggerAgent({ initialTarget }: PrecisionDebuggerAgent
                   }}
                   className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2 py-1 text-[var(--dl-text)]"
                 >
-                  <option value="surface_d3">surface_d3</option>
-                  <option value="hgp25">hgp25</option>
-                  <option value="bb18">bb18</option>
-                  <option value="bb72">bb72</option>
+                  {presets.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.is_custom ? `[custom] ${p.id}` : p.id}
+                    </option>
+                  ))}
                 </select>
                 <div className="inline-flex rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] p-0.5 text-[11px]">
                   <button

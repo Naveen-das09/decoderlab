@@ -263,8 +263,7 @@ class DiagnosisAgent:
             findings.append(
                 DiagnosisFinding(
                     title=(
-                        f"Representative failed shot #{sh['shot_id']} isolated "
-                        "for visual debugging"
+                        f"Representative failed shot #{sh['shot_id']} isolated for visual debugging"
                     ),
                     severity="info",
                     evidence=(

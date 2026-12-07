@@ -24,7 +24,7 @@ class ONNXNeuralDecoder(Decoder):
     """Executes static-shape FP32 or INT8-QDQ ONNX neural decoders on CPU via onnxruntime."""
 
     capabilities = DecoderCapabilities(
-        supported_families=("surface", "hgp", "bb"),
+        supported_families=("surface", "hgp", "bb", "css"),
         supports_erasure=True,
         outputs_physical_correction=True,
         supports_spacetime=False,

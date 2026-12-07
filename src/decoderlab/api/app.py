@@ -5,12 +5,15 @@ from __future__ import annotations
 import csv
 import io
 import os
+import re
+import tempfile
 from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -18,7 +21,11 @@ from decoderlab import __version__
 from decoderlab.agent.diagnosis import DiagnosisAgent
 from decoderlab.agent.tools import DecoderLabTools
 from decoderlab.codes.base import CodeAlgebraError
-from decoderlab.codes.registry import build_code, list_code_presets
+from decoderlab.codes.registry import (
+    build_code,
+    list_code_presets,
+    resolve_preset_config,
+)
 from decoderlab.decoders.base import UnsupportedDecoderError
 from decoderlab.decoders.registry import build_decoder
 from decoderlab.noise.circuits import build_stim_circuit, effective_flip_probability
@@ -26,10 +33,12 @@ from decoderlab.runner.sweep import run_experiment_recipe
 from decoderlab.schemas import (
     QPU_CYCLE_DEADLINES_US,
     CodeConfig,
+    CustomCodeRecord,
     DecoderConfig,
     ExperimentRecipe,
     NoiseConfig,
 )
+from decoderlab.store.bundle import export_reproducible_bundle
 from decoderlab.store.catalog import RunStore
 from decoderlab.validation.gates import run_gate_g0, run_gate_g2
 
@@ -86,6 +95,14 @@ class LiveExperimentRequest(BaseModel):
     decoders: list[str] = Field(default_factory=lambda: ["bposd", "equivariant_mpnn_int8_qat"])
     shots_per_point: int = Field(default=150, ge=20, le=1000)
     seed: int = 42
+
+
+class SaveCustomCodeRequest(BaseModel):
+    """Request payload for verifying and persisting a custom algebraic CSS code."""
+
+    code_id: str = Field(min_length=2, max_length=48)
+    label: str | None = None
+    code_config: CodeConfig
 
 
 def _estimate_param_compression(
@@ -181,13 +198,82 @@ def create_app(
                 "latency_profiles": len(store.list_latency_profiles()),
                 "quant_flips": len(store.list_quant_flips()),
                 "agent_traces": len(store.list_agent_traces()),
+                "custom_codes": len(store.list_custom_codes()),
             },
             "qpu_deadlines_us": QPU_CYCLE_DEADLINES_US,
         }
 
     @api.get("/api/codes/presets")
     def get_code_presets() -> dict[str, Any]:
-        return {"presets": list_code_presets()}
+        builtin = [{**p, "is_custom": False} for p in list_code_presets()]
+        custom = [
+            {
+                "id": cc.code_id,
+                "family": cc.code_config.family,
+                "label": cc.label,
+                "config": cc.code_config.model_dump(),
+                "is_custom": True,
+            }
+            for cc in store.list_custom_codes()
+        ]
+        return {"presets": builtin + custom}
+
+    @api.post("/api/codes/save")
+    def save_custom_code(req: SaveCustomCodeRequest) -> dict[str, Any]:
+        slug = re.sub(r"[^a-z0-9_]+", "_", req.code_id.lower().strip()).strip("_")
+        if len(slug) < 2:
+            raise HTTPException(
+                status_code=422,
+                detail="code_id must contain at least 2 alphanumeric characters.",
+            )
+        builtin_ids = {p["id"] for p in list_code_presets()}
+        if slug in builtin_ids:
+            raise HTTPException(
+                status_code=422,
+                detail=f"'{slug}' conflicts with a built-in preset ID; choose a distinct name.",
+            )
+
+        clean_params = dict(req.code_config.params)
+        clean_params["name"] = slug
+        normalized_cfg = CodeConfig(
+            family=req.code_config.family,
+            preset=None,
+            distance=req.code_config.distance,
+            params=clean_params,
+        )
+        try:
+            inst = build_code(normalized_cfg)
+        except CodeAlgebraError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        g0 = run_gate_g0(inst)
+        if not g0.passed:
+            raise HTTPException(status_code=422, detail=f"Gate G0 failed: {g0.detail}")
+
+        d_str = str(inst.d_nominal) if inst.d_nominal is not None else "?"
+        label = (req.label or "").strip() or f"{slug} [[{inst.n}, {inst.k}, {d_str}]]"
+        rec = CustomCodeRecord(
+            code_id=slug,
+            label=label,
+            code_config=normalized_cfg,
+            n=inst.n,
+            k=inst.k,
+            d_nominal=inst.d_nominal,
+        )
+        store.save_custom_code(rec)
+        return {
+            "saved": True,
+            "code": rec.model_dump(mode="json"),
+            "gate_g0": g0.model_dump(),
+            "summary": inst.to_summary_dict(),
+        }
+
+    @api.delete("/api/codes/{code_id}")
+    def delete_custom_code(code_id: str) -> dict[str, Any]:
+        deleted = store.delete_custom_code(code_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail=f"Custom code '{code_id}' not found.")
+        return {"deleted": True, "code_id": code_id}
 
     @api.post("/api/codes/inspect")
     def inspect_code(config: CodeConfig) -> dict[str, Any]:
@@ -558,13 +644,34 @@ def create_app(
             "python_script": regen_script,
         }
 
+    @api.get("/api/export/bundle")
+    def download_reproducible_bundle(
+        suite_id: str | None = Query(default=None),
+    ) -> Response:
+        """Package catalog.db, custom codes, models, LaTeX, scripts, and SHA-256 manifest as ZIP."""
+        safe_suite = re.sub(r"[^a-zA-Z0-9_-]+", "_", suite_id or "all_suites")
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            zip_path = Path(tmp_dir) / f"decoderlab_{safe_suite}_bundle.zip"
+            export_reproducible_bundle(
+                store,
+                zip_path,
+                suite_id=suite_id,
+                models_dir=resolved_models,
+            )
+            payload = zip_path.read_bytes()
+        return Response(
+            content=payload,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f'attachment; filename="decoderlab_{safe_suite}_bundle.zip"'
+            },
+        )
+
     @api.post("/api/experiments/run")
     def run_live_experiment(req: LiveExperimentRequest) -> dict[str, Any]:
         """Run a CPU-bounded custom QEC experiment sweep live and persist runs to the catalog."""
-        from decoderlab.codes.registry import resolve_preset_config
-
         try:
-            code_cfg = resolve_preset_config(req.code_preset)
+            code_cfg = resolve_preset_config(req.code_preset, store=store)
             code_inst = build_code(code_cfg)
         except CodeAlgebraError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc

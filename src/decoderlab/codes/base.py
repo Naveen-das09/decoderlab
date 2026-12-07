@@ -30,7 +30,7 @@ class CodeInstance:
     """Immutable algebraic CSS quantum code instance with exact symmetry metadata."""
 
     name: str
-    family: Literal["surface", "hgp", "bb"]
+    family: Literal["surface", "hgp", "bb", "css"]
     n: int
     k: int
     d_nominal: int | None
@@ -72,7 +72,7 @@ class CodeInstance:
 def finalize_css_code(
     *,
     name: str,
-    family: Literal["surface", "hgp", "bb"],
+    family: Literal["surface", "hgp", "bb", "css"],
     hx: np.ndarray,
     hz: np.ndarray,
     d_nominal: int | None,

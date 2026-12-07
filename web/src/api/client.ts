@@ -3,7 +3,7 @@
 export type WorkspaceTab = "codes" | "arena" | "debugger";
 
 export interface CodeConfig {
-  family: "surface" | "hgp" | "bb";
+  family: "surface" | "hgp" | "bb" | "css";
   preset?: string | null;
   distance?: number | null;
   params?: Record<string, unknown>;
@@ -29,15 +29,17 @@ export interface HealthResponse {
     latency_profiles: number;
     quant_flips: number;
     agent_traces: number;
+    custom_codes?: number;
   };
   qpu_deadlines_us: Record<string, number>;
 }
 
 export interface CodePreset {
   id: string;
-  family: "surface" | "hgp" | "bb";
+  family: "surface" | "hgp" | "bb" | "css";
   label: string;
   config: CodeConfig;
+  is_custom?: boolean;
 }
 
 export interface TannerEdge {
@@ -50,7 +52,7 @@ export interface TannerEdge {
 export interface CodeInspectResponse {
   summary: {
     name: string;
-    family: "surface" | "hgp" | "bb";
+    family: "surface" | "hgp" | "bb" | "css";
     n: number;
     k: number;
     d_nominal: number | null;
@@ -294,6 +296,24 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   health: () => requestJson<HealthResponse>("/api/health"),
   codePresets: () => requestJson<{ presets: CodePreset[] }>("/api/codes/presets"),
+  saveCustomCode: (payload: { code_id: string; label?: string; code_config: CodeConfig }) =>
+    requestJson<{
+      saved: boolean;
+      code: { code_id: string; label: string; code_config: CodeConfig; n: number; k: number };
+      gate_g0: GateResult;
+    }>("/api/codes/save", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteCustomCode: (codeId: string) =>
+    requestJson<{ deleted: boolean; code_id: string }>(
+      `/api/codes/${encodeURIComponent(codeId)}`,
+      { method: "DELETE" }
+    ),
+  bundleDownloadUrl: (suiteId?: string) =>
+    suiteId && suiteId !== "all"
+      ? `${API_BASE}/api/export/bundle?suite_id=${encodeURIComponent(suiteId)}`
+      : `${API_BASE}/api/export/bundle`,
   inspectCode: (config: CodeConfig) =>
     requestJson<CodeInspectResponse>("/api/codes/inspect", {
       method: "POST",
@@ -373,6 +393,8 @@ export const api = {
 
 export function codeLabel(cfg: CodeConfig): string {
   if (cfg.preset) return cfg.preset;
+  const customName = cfg.params?.name;
+  if (typeof customName === "string" && customName.trim()) return customName.trim();
   if (cfg.family === "surface" && cfg.distance) return `surface_d${cfg.distance}`;
   return cfg.family;
 }

@@ -118,9 +118,7 @@ def build_hgp_code(
     # 2D product grid coordinates
     data_coords: list[tuple[float, float]] = [
         (float(j2), float(j1)) for j1 in range(n1) for j2 in range(n2)
-    ] + [
-        (float(n2 + 1 + i2), float(i1)) for i1 in range(m1) for i2 in range(m2)
-    ]
+    ] + [(float(n2 + 1 + i2), float(i1)) for i1 in range(m1) for i2 in range(m2)]
     check_x_coords = [(float(j2), float(i1) + 0.35) for i1 in range(m1) for j2 in range(n2)]
     check_z_coords = [
         (float(n2 + 1 + i2), float(j1) + 0.35) for j1 in range(n1) for i2 in range(m2)
@@ -131,9 +129,7 @@ def build_hgp_code(
     rev_h1 = a1[::-1, ::-1]
     rev_h2 = a2[::-1, ::-1]
     if np.array_equal(rev_h1, a1) and np.array_equal(rev_h2, a2):
-        left_perm = [
-            (n1 - 1 - j1) * n2 + (n2 - 1 - j2) for j1 in range(n1) for j2 in range(n2)
-        ]
+        left_perm = [(n1 - 1 - j1) * n2 + (n2 - 1 - j2) for j1 in range(n1) for j2 in range(n2)]
         right_perm = [
             n_left + (m1 - 1 - i1) * m2 + (m2 - 1 - i2) for i1 in range(m1) for i2 in range(m2)
         ]
@@ -180,9 +176,7 @@ class HypergraphProductCode(CodeFamily):
                     f"Unknown HGP preset '{preset}'. Available: {sorted(HGP_PRESETS)}"
                 )
             spec = HGP_PRESETS[preset]
-            return build_hgp_code(
-                spec["h1"], spec["h2"], name=preset, d_nominal=spec["d_nominal"]
-            )
+            return build_hgp_code(spec["h1"], spec["h2"], name=preset, d_nominal=spec["d_nominal"])
         if "h1" not in kwargs or "h2" not in kwargs:
             raise CodeAlgebraError("HGP code requires either 'preset' or both 'h1' and 'h2'")
         return build_hgp_code(

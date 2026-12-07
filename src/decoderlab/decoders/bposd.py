@@ -75,7 +75,7 @@ class _BaseLDPCBPDecoder(Decoder):
     """Shared base for BP+OSD and BP+LSD decoders exposing per-shot BP convergence diagnostics."""
 
     capabilities = DecoderCapabilities(
-        supported_families=("surface", "hgp", "bb"),
+        supported_families=("surface", "hgp", "bb", "css"),
         supports_erasure=True,
         outputs_physical_correction=True,
         supports_spacetime=True,

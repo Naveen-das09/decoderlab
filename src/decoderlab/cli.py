@@ -12,10 +12,23 @@ from rich.console import Console
 from rich.table import Table
 
 from decoderlab.bench.latency import benchmark_onnx_latency
-from decoderlab.codes.registry import build_code, list_code_presets, resolve_preset_config
+from decoderlab.codes.registry import (
+    build_code,
+    code_config_label,
+    list_code_presets,
+    resolve_preset_config,
+)
 from decoderlab.hpc.slurm import SlurmEmitConfig, emit_slurm_scripts, merge_hpc_bundle
 from decoderlab.runner.sweep import run_experiment_recipe
-from decoderlab.schemas import ExperimentRecipe, ModelManifest, NoiseConfig, RunRecord
+from decoderlab.schemas import (
+    CodeConfig,
+    CustomCodeRecord,
+    ExperimentRecipe,
+    ModelManifest,
+    NoiseConfig,
+    RunRecord,
+)
+from decoderlab.store.bundle import export_reproducible_bundle
 from decoderlab.store.catalog import RunStore
 from decoderlab.validation.gates import run_gate_g0, run_gate_g2, run_gate_g5_equivariance
 
@@ -31,25 +44,80 @@ console = Console()
 
 
 @code_app.command("list")
-def code_list() -> None:
-    """List all built-in verified algebraic code presets."""
-    table = Table(title="DecoderLab Algebraic Code Presets")
+def code_list(
+    db: Annotated[
+        Path | None, typer.Option("--db", help="Optional SQLite catalog to include custom codes")
+    ] = None,
+) -> None:
+    """List all built-in and saved custom algebraic code presets."""
+    table = Table(title="DecoderLab Algebraic Codes")
     table.add_column("ID", style="cyan")
     table.add_column("Family")
+    table.add_column("Origin")
     table.add_column("Description")
     for item in list_code_presets():
-        table.add_row(str(item["id"]), str(item["family"]), str(item["label"]))
+        table.add_row(str(item["id"]), str(item["family"]), "built-in", str(item["label"]))
+    if db is not None and db.exists():
+        store = RunStore(db)
+        for cc in store.list_custom_codes():
+            table.add_row(cc.code_id, cc.code_config.family, "custom", cc.label)
     console.print(table)
+
+
+@code_app.command("register")
+def code_register(
+    code_id: Annotated[str, typer.Option("--id", help="Unique identifier for the custom code")],
+    config: Annotated[
+        Path,
+        typer.Option("--config", "-f", exists=True, help="YAML or JSON CodeConfig file"),
+    ],
+    db: Annotated[Path, typer.Option("--db", help="Path to SQLite catalog")] = Path("catalog.db"),
+    label: Annotated[str | None, typer.Option("--label", help="Optional display label")] = None,
+) -> None:
+    """Register a custom Surface/HGP/BB/raw-CSS code into SQLite after verifying Gate G0."""
+    raw = yaml.safe_load(config.read_text(encoding="utf-8"))
+    cfg = CodeConfig.model_validate(raw)
+    slug = code_id.lower().strip()
+    clean_params = dict(cfg.params)
+    clean_params["name"] = slug
+    normalized = CodeConfig(
+        family=cfg.family, preset=None, distance=cfg.distance, params=clean_params
+    )
+    inst = build_code(normalized)
+    g0 = run_gate_g0(inst)
+    if not g0.passed:
+        raise typer.BadParameter(f"Gate G0 failed: {g0.detail}")
+
+    d_str = str(inst.d_nominal) if inst.d_nominal is not None else "?"
+    rec = CustomCodeRecord(
+        code_id=slug,
+        label=label or f"{slug} [[{inst.n}, {inst.k}, {d_str}]]",
+        code_config=normalized,
+        n=inst.n,
+        k=inst.k,
+        d_nominal=inst.d_nominal,
+    )
+    store = RunStore(db)
+    store.save_custom_code(rec)
+    console.print(
+        f"[green]Registered custom code '{slug}'[/green] "
+        f"\\[[{inst.n}, {inst.k}, {d_str}]] (Gate G0 PASS) -> {db}"
+    )
 
 
 @code_app.command("inspect")
 def code_inspect(
     code: Annotated[
-        str, typer.Option("--code", "-c", help="Code preset ID (e.g. surface_d3, bb18, bb72)")
+        str,
+        typer.Option("--code", "-c", help="Code preset ID or custom code ID (e.g. bb18, steane7)"),
     ],
+    db: Annotated[
+        Path | None, typer.Option("--db", help="Optional SQLite catalog for custom codes")
+    ] = None,
 ) -> None:
     """Construct an algebraic code, verify Gate G0 CSS algebra, and print symmetry orbit summary."""
-    cfg = resolve_preset_config(code)
+    store = RunStore(db) if db is not None and db.exists() else None
+    cfg = resolve_preset_config(code, store=store)
     inst = build_code(cfg)
     g0 = run_gate_g0(inst)
     summary = inst.to_summary_dict()
@@ -99,7 +167,7 @@ def _format_latex_table(runs: list[RunRecord]) -> str:
         r"\hline",
     ]
     for r in runs:
-        code_lbl = r.code_config.preset or f"{r.code_config.family}_d{r.code_config.distance}"
+        code_lbl = code_config_label(r.code_config)
         if r.is_upper_bound and r.upper_bound is not None:
             ler_str = f"$< {r.upper_bound:.2e}$"
         else:
@@ -149,7 +217,7 @@ def compare_cmd(
     table.add_column("Block LER (95% CI)")
     table.add_column("p99 (µs)", justify="right")
     for r in runs:
-        code_lbl = r.code_config.preset or f"{r.code_config.family}_d{r.code_config.distance}"
+        code_lbl = code_config_label(r.code_config)
         ler_lbl = (
             f"<{r.upper_bound:.2e} (UB)"
             if r.is_upper_bound and r.upper_bound is not None
@@ -172,8 +240,13 @@ def compare_cmd(
 @app.command("train")
 def train_cmd(
     code: Annotated[
-        str, typer.Option("--code", "-c", help="Code preset ID (e.g. bb18, surface_d3)")
-    ],
+        str | None,
+        typer.Option("--code", "-c", help="Code preset ID or registered custom code ID"),
+    ] = None,
+    code_config: Annotated[
+        Path | None,
+        typer.Option("--code-config", exists=True, help="Optional YAML/JSON CodeConfig file"),
+    ] = None,
     arch: Annotated[
         Literal["equivariant_mpnn", "standard_mpnn"],
         typer.Option("--arch", help="Neural decoder architecture"),
@@ -199,7 +272,15 @@ def train_cmd(
         save_model_manifest,
     )
 
-    cfg = resolve_preset_config(code)
+    if code_config is not None:
+        raw_cfg = yaml.safe_load(code_config.read_text(encoding="utf-8"))
+        cfg = CodeConfig.model_validate(raw_cfg)
+    elif code is not None:
+        lookup_store = RunStore(db) if db is not None and db.exists() else None
+        cfg = resolve_preset_config(code, store=lookup_store)
+    else:
+        raise typer.BadParameter("Provide either --code or --code-config")
+
     inst = build_code(cfg)
     tcfg = TrainConfig(
         arch=arch,
@@ -383,6 +464,32 @@ def diagnose_cmd(
     for f in report.findings:
         console.print(f"  • [{f.severity}] {f.title}: {f.evidence}")
     console.print(f"[green]Citations:[/green] {report.citation_verification.detail}")
+
+
+@app.command("export-bundle")
+def export_bundle_cmd(
+    db: Annotated[Path, typer.Option("--db", exists=True, help="Path to SQLite catalog")] = Path(
+        "bundles/v1_seed/catalog.db"
+    ),
+    suite: Annotated[
+        str | None, typer.Option("--suite", help="Optional suite_id filter (omit for all)")
+    ] = None,
+    out: Annotated[Path, typer.Option("--out", "-o", help="Output .zip path")] = Path(
+        "decoderlab_bundle.zip"
+    ),
+    models_dir: Annotated[
+        Path | None, typer.Option("--models-dir", help="Optional models directory to include")
+    ] = None,
+) -> None:
+    """Export a self-contained reproducible ZIP bundle with SHA-256 checksum manifest."""
+    store = RunStore(db)
+    manifest = export_reproducible_bundle(store, out, suite_id=suite, models_dir=models_dir)
+    counts = manifest["counts"]
+    console.print(
+        f"[green]Exported reproducible bundle[/green] -> [bold]{out}[/bold] "
+        f"(runs={counts['runs']}, custom_codes={counts['custom_codes']}, "
+        f"onnx={counts['onnx_models']}, files={len(manifest['sha256'])})"
+    )
 
 
 @app.command("serve")

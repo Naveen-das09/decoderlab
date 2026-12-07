@@ -76,9 +76,13 @@ def verify_css_commutation(hx: np.ndarray, hz: np.ndarray) -> bool:
 def _rowspace_quotient_basis(subspace_rows: np.ndarray, full_rows: np.ndarray) -> np.ndarray:
     """Return vectors from full_rows that extend rowspace(subspace_rows) to rowspace(full_rows)."""
     n = full_rows.shape[1]
-    cur_rref, cur_pivots = gf2_rref(subspace_rows) if subspace_rows.shape[0] > 0 else (
-        np.zeros((0, n), dtype=np.uint8),
-        [],
+    cur_rref, cur_pivots = (
+        gf2_rref(subspace_rows)
+        if subspace_rows.shape[0] > 0
+        else (
+            np.zeros((0, n), dtype=np.uint8),
+            [],
+        )
     )
     basis_rows = [cur_rref[i].copy() for i in range(len(cur_pivots))]
     pivots = list(cur_pivots)

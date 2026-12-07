@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type * as echarts from "echarts";
 import {
   AlertTriangle,
+  Archive,
   ArrowUpRight,
   CheckCircle2,
   Download,
@@ -13,6 +14,7 @@ import {
 import {
   api,
   codeLabel,
+  type CodePreset,
   type ExportBundleResponse,
   type GateResult,
   type LatencyProfile,
@@ -33,12 +35,14 @@ const SERIES_COLORS: Record<string, string> = {
 
 interface QuantLatencyArenaProps {
   theme: "dark" | "light";
+  presets: CodePreset[];
   onInspectShotInDebugger: (run: RunRecord) => void;
   onInspectFlipInDebugger: (flip: QuantFlipRecord) => void;
 }
 
 export function QuantLatencyArena({
   theme,
+  presets,
   onInspectShotInDebugger,
   onInspectFlipInDebugger,
 }: QuantLatencyArenaProps) {
@@ -471,6 +475,7 @@ export function QuantLatencyArena({
               className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2 py-1 text-[var(--dl-text)]"
             >
               <option value="code_capacity">code_capacity</option>
+              <option value="phenomenological">phenomenological</option>
               <option value="circuit_level">circuit_level</option>
             </select>
           </label>
@@ -528,6 +533,16 @@ export function QuantLatencyArena({
             <Download className="h-3.5 w-3.5" />
             Export Figure
           </button>
+
+          <a
+            href={api.bundleDownloadUrl(suiteFilter)}
+            download
+            title="Download self-contained reproducible ZIP (catalog.db, custom codes, models, LaTeX, reproduce.py, SHA-256 manifest)"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-3 py-1.5 text-xs font-semibold text-[var(--dl-text)] transition-colors hover:border-[var(--dl-primary)] hover:text-[var(--dl-primary)]"
+          >
+            <Archive className="h-3.5 w-3.5" />
+            Bundle (.zip)
+          </a>
         </div>
       </div>
 
@@ -855,17 +870,17 @@ export function QuantLatencyArena({
                   />
                 </label>
                 <label className="flex flex-col gap-1">
-                  <span className="text-[var(--dl-muted)]">Code Preset</span>
+                  <span className="text-[var(--dl-muted)]">Code (Built-in or Saved Custom)</span>
                   <select
                     value={expCode}
                     onChange={(e) => setExpCode(e.target.value)}
                     className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2.5 py-1.5 text-[var(--dl-text)]"
                   >
-                    <option value="surface_d3">surface_d3 [[9,1,3]]</option>
-                    <option value="surface_d5">surface_d5 [[25,1,5]]</option>
-                    <option value="hgp25">hgp25 [[25,1,4]]</option>
-                    <option value="bb18">bb18 [[18,4,4]]</option>
-                    <option value="bb72">bb72 [[72,12,6]]</option>
+                    {presets.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.is_custom ? `[custom] ${p.label}` : p.label}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </div>

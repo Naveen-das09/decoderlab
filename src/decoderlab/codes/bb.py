@@ -157,9 +157,7 @@ def build_bb_code(
     aut_gens = [_shift_perm(1, 0), _shift_perm(0, 1)]
 
     # Structured circular/bipartite-friendly 2D coordinates (toric L/R grid)
-    data_coords = [
-        (float(j), float(i)) for i in range(l_dim) for j in range(m_dim)
-    ] + [
+    data_coords = [(float(j), float(i)) for i in range(l_dim) for j in range(m_dim)] + [
         (float(m_dim + 1.5 + j), float(i)) for i in range(l_dim) for j in range(m_dim)
     ]
     check_x_coords = [
