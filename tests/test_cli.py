@@ -46,3 +46,49 @@ def test_cli_run_and_compare_json_and_latex(tmp_path: Path) -> None:
     )
     assert res_latex.exit_code == 0, res_latex.stdout
     assert r"\begin{tabular}" in res_latex.stdout
+
+
+def test_cli_train_bench_and_hpc_emit(tmp_path: Path) -> None:
+    models_dir = tmp_path / "models"
+    db_path = tmp_path / "catalog.db"
+    res_train = runner.invoke(
+        app,
+        [
+            "train",
+            "--code",
+            "bb18",
+            "--hidden-dim",
+            "16",
+            "--num-iters",
+            "2",
+            "--epochs",
+            "2",
+            "--train-shots",
+            "200",
+            "--out-dir",
+            str(models_dir),
+            "--no-qat",
+            "--db",
+            str(db_path),
+        ],
+    )
+    assert res_train.exit_code == 0, res_train.stdout
+    assert "Gate G5=PASS" in res_train.stdout
+
+    res_bench = runner.invoke(
+        app,
+        [
+            "bench-latency",
+            "--models-dir",
+            str(models_dir),
+            "--db",
+            str(db_path),
+            "--iters",
+            "15",
+        ],
+    )
+    assert res_bench.exit_code == 0, res_bench.stdout
+
+    res_hpc = runner.invoke(app, ["hpc-emit", "--out-dir", str(tmp_path / "hpc")])
+    assert res_hpc.exit_code == 0, res_hpc.stdout
+    assert (tmp_path / "hpc" / "03_bench_gpu_triton.sbatch").exists()

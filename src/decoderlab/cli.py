@@ -11,11 +11,13 @@ import yaml
 from rich.console import Console
 from rich.table import Table
 
+from decoderlab.bench.latency import benchmark_onnx_latency
 from decoderlab.codes.registry import build_code, list_code_presets, resolve_preset_config
+from decoderlab.hpc.slurm import SlurmEmitConfig, emit_slurm_scripts, merge_hpc_bundle
 from decoderlab.runner.sweep import run_experiment_recipe
-from decoderlab.schemas import ExperimentRecipe, RunRecord
+from decoderlab.schemas import ExperimentRecipe, ModelManifest, NoiseConfig, RunRecord
 from decoderlab.store.catalog import RunStore
-from decoderlab.validation.gates import run_gate_g0, run_gate_g2
+from decoderlab.validation.gates import run_gate_g0, run_gate_g2, run_gate_g5_equivariance
 
 app = typer.Typer(
     name="decoderlab",
@@ -56,7 +58,7 @@ def code_inspect(
     table.add_column("Property", style="cyan")
     table.add_column("Value")
     table.add_row("Family", str(summary["family"]))
-    table.add_row("Parameters [[n, k, d]]", f"[[{inst.n}, {inst.k}, {inst.d_nominal}]]")
+    table.add_row("Parameters [[n, k, d]]", f"\\[[{inst.n}, {inst.k}, {inst.d_nominal}]]")
     table.add_row("Checks (X / Z)", f"{summary['num_x_checks']} / {summary['num_z_checks']}")
     table.add_row(
         "Check Weights (X / Z)",
@@ -165,3 +167,190 @@ def compare_cmd(
     console.print(table)
     style = "green" if g2.passed else "yellow"
     console.print(f"[{style}]Gate G2:[/{style}] {g2.detail}")
+
+
+@app.command("train")
+def train_cmd(
+    code: Annotated[
+        str, typer.Option("--code", "-c", help="Code preset ID (e.g. bb18, surface_d3)")
+    ],
+    arch: Annotated[
+        Literal["equivariant_mpnn", "standard_mpnn"],
+        typer.Option("--arch", help="Neural decoder architecture"),
+    ] = "equivariant_mpnn",
+    hidden_dim: Annotated[int, typer.Option("--hidden-dim")] = 32,
+    num_iters: Annotated[int, typer.Option("--num-iters")] = 4,
+    epochs: Annotated[int, typer.Option("--epochs")] = 8,
+    train_shots: Annotated[int, typer.Option("--train-shots")] = 2000,
+    out_dir: Annotated[Path, typer.Option("--out-dir")] = Path("models"),
+    qat: Annotated[
+        bool, typer.Option("--qat/--no-qat", help="Also fine-tune INT8-QAT model")
+    ] = True,
+    db: Annotated[
+        Path | None, typer.Option("--db", help="Optional SQLite catalog to register manifests")
+    ] = None,
+) -> None:
+    """Train FP32 (and optional INT8-QAT) neural decoder, verify Gate G5, and export static ONNX."""
+    from decoderlab.models.train import TrainConfig, train_mpnn
+    from decoderlab.noise.dataset import sample_dataset
+    from decoderlab.quantization.onnx_export import (
+        export_model_to_onnx,
+        quantize_onnx_static_int8,
+        save_model_manifest,
+    )
+
+    cfg = resolve_preset_config(code)
+    inst = build_code(cfg)
+    tcfg = TrainConfig(
+        arch=arch,
+        hidden_dim=hidden_dim,
+        num_iters=num_iters,
+        epochs=epochs,
+        train_shots=train_shots,
+        val_shots=max(200, train_shots // 5),
+    )
+    model_fp32, m_fp32 = train_mpnn(inst, basis="Z", config=tcfg)
+    g5 = run_gate_g5_equivariance(model_fp32, inst, basis="Z")
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    fp32_path = export_model_to_onnx(model_fp32, out_dir / f"{inst.name}_{arch}_fp32.onnx")
+    fp32_manifest = ModelManifest(
+        model_id=f"{inst.name}_{arch}_fp32",
+        arch=arch,
+        code_config=cfg,
+        precision="fp32",
+        hidden_dim=hidden_dim,
+        num_iters=num_iters,
+        num_orbits=inst.num_z_orbits,
+        num_params=m_fp32.num_params,
+        file_size_kb=fp32_path.stat().st_size / 1024.0,
+        onnx_path=str(fp32_path),
+        gate_g5=g5,
+    )
+    save_model_manifest(fp32_manifest, fp32_path.with_suffix(".manifest.json"))
+
+    # Static INT8-PTQ calibration on held-out shots
+    cal_ds = sample_dataset(inst, NoiseConfig(p=0.04), shots=128, seed=999, basis="Z")
+    ptq_path = quantize_onnx_static_int8(
+        fp32_path,
+        out_dir / f"{inst.name}_{arch}_int8_ptq.onnx",
+        cal_ds.syndromes,
+        cal_ds.channel_llrs,
+    )
+    ptq_manifest = fp32_manifest.model_copy(
+        update={
+            "model_id": f"{inst.name}_{arch}_int8_ptq",
+            "precision": "int8_ptq",
+            "file_size_kb": ptq_path.stat().st_size / 1024.0,
+            "onnx_path": str(ptq_path),
+        }
+    )
+    save_model_manifest(ptq_manifest, ptq_path.with_suffix(".manifest.json"))
+
+    manifests = [fp32_manifest, ptq_manifest]
+
+    if qat:
+        qat_cfg = TrainConfig(
+            arch=arch,
+            hidden_dim=hidden_dim,
+            num_iters=num_iters,
+            epochs=max(2, epochs // 2),
+            train_shots=train_shots,
+            val_shots=max(200, train_shots // 5),
+            lr=1e-3,
+            qat=True,
+        )
+        model_qat, _ = train_mpnn(inst, basis="Z", config=qat_cfg, init_model=model_fp32)
+        qat_fp32_tmp = export_model_to_onnx(
+            model_qat, out_dir / f".{inst.name}_{arch}_qat_tmp.onnx"
+        )
+        qat_path = quantize_onnx_static_int8(
+            qat_fp32_tmp,
+            out_dir / f"{inst.name}_{arch}_int8_qat.onnx",
+            cal_ds.syndromes,
+            cal_ds.channel_llrs,
+        )
+        qat_fp32_tmp.unlink(missing_ok=True)
+        qat_manifest = fp32_manifest.model_copy(
+            update={
+                "model_id": f"{inst.name}_{arch}_int8_qat",
+                "precision": "int8_qat",
+                "file_size_kb": qat_path.stat().st_size / 1024.0,
+                "onnx_path": str(qat_path),
+            }
+        )
+        save_model_manifest(qat_manifest, qat_path.with_suffix(".manifest.json"))
+        manifests.append(qat_manifest)
+
+    if db is not None:
+        store = RunStore(db)
+        for mf in manifests:
+            store.save_model_manifest(mf)
+
+    console.print(
+        f"[green]Trained {inst.name} ({arch})[/green] | params={m_fp32.num_params} | "
+        f"val_acc={m_fp32.val_bit_accuracy:.3f} | Gate G5={'PASS' if g5.passed else 'FAIL'} | "
+        f"exported {len(manifests)} ONNX artifact(s) -> {out_dir}"
+    )
+
+
+@app.command("bench-latency")
+def bench_latency_cmd(
+    models_dir: Annotated[Path, typer.Option("--models-dir", exists=True)],
+    db: Annotated[Path, typer.Option("--db")] = Path("catalog.db"),
+    suite: Annotated[str, typer.Option("--suite")] = "latency_v1",
+    measure_iters: Annotated[int, typer.Option("--iters")] = 80,
+) -> None:
+    """Profile batch-1 and batch-64 CPU ONNX latencies for all exported model manifests."""
+    from decoderlab.quantization.onnx_export import load_model_manifest
+
+    store = RunStore(db)
+    manifest_files = sorted(models_dir.glob("*.manifest.json"))
+    count = 0
+    for mf_path in manifest_files:
+        mf = load_model_manifest(mf_path)
+        inst = build_code(mf.code_config)
+        onnx_file = Path(mf.onnx_path)
+        if not onnx_file.exists():
+            onnx_file = models_dir / onnx_file.name
+        for bsz in (1, 64):
+            prof = benchmark_onnx_latency(
+                suite_id=suite,
+                code_config=mf.code_config,
+                onnx_path=onnx_file,
+                precision=mf.precision,
+                num_checks=int(inst.hz.shape[0]),
+                num_data=inst.n,
+                decoder_name=mf.arch,
+                batch_size=bsz,
+                warmup_iters=10,
+                measure_iters=measure_iters,
+            )
+            store.save_latency_profile(prof)
+            count += 1
+    console.print(f"[green]Recorded {count} latency profile(s)[/green] into {db}")
+
+
+@app.command("hpc-emit")
+def hpc_emit_cmd(
+    suite: Annotated[str, typer.Option("--suite")] = "v1_hpc",
+    recipe: Annotated[str, typer.Option("--recipe")] = "recipes/bb18_code_capacity.yaml",
+    out_dir: Annotated[Path, typer.Option("--out-dir")] = Path("hpc_scripts"),
+    env_mode: Annotated[Literal["uv", "conda", "apptainer"], typer.Option("--env")] = "uv",
+) -> None:
+    """Emit credential-free portable Slurm batch scripts for Bring-Your-Own GPU/HPC execution."""
+    files = emit_slurm_scripts(
+        SlurmEmitConfig(suite_name=suite, recipe_path=recipe, output_dir=out_dir, env_mode=env_mode)
+    )
+    console.print(f"[green]Emitted {len(files)} portable Slurm file(s)[/green] -> {out_dir}")
+
+
+@app.command("hpc-merge")
+def hpc_merge_cmd(
+    input_dir: Annotated[Path, typer.Option("--input", exists=True)],
+    db: Annotated[Path, typer.Option("--db")] = Path("catalog.db"),
+) -> None:
+    """Merge static SQLite/Parquet/ONNX artifacts from an offline HPC/GPU output directory."""
+    store = RunStore(db)
+    counts = merge_hpc_bundle(input_dir, store)
+    console.print(f"[green]Merged bundle from {input_dir}[/green]: {counts}")
