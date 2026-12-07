@@ -8,6 +8,7 @@ from typing import Any
 from decoderlab.decoders.base import Decoder, UnsupportedDecoderError
 from decoderlab.decoders.bposd import BPLSDDecoder, BPOSDDecoder
 from decoderlab.decoders.mwpm import MWPMDecoder
+from decoderlab.decoders.neural_onnx import ONNXNeuralDecoder
 from decoderlab.schemas import DecoderConfig
 
 DecoderFactory = Callable[[dict[str, Any]], Decoder]
@@ -37,10 +38,25 @@ def _make_bplsd(params: dict[str, Any]) -> Decoder:
     )
 
 
+def _make_onnx_neural(params: dict[str, Any], *, use_osd: bool) -> Decoder:
+    onnx_path = params.get("onnx_path")
+    if not onnx_path:
+        raise UnsupportedDecoderError("Neural ONNX decoder requires 'onnx_path' in params")
+    return ONNXNeuralDecoder(
+        onnx_path=str(onnx_path),
+        use_osd=use_osd,
+        osd_order=int(params.get("osd_order", 0)),
+        providers=params.get("providers"),
+        intra_op_threads=int(params.get("intra_op_threads", 1)),
+    )
+
+
 _REGISTRY: dict[str, DecoderFactory] = {
     "mwpm": _make_mwpm,
     "bposd": _make_bposd,
     "bplsd": _make_bplsd,
+    "equivariant_mpnn": lambda p: _make_onnx_neural(p, use_osd=False),
+    "equivariant_mpnn_osd": lambda p: _make_onnx_neural(p, use_osd=True),
 }
 
 
