@@ -345,6 +345,30 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  runExperiment: (payload: {
+    suite_id: string;
+    code_preset: string;
+    simulation_mode: "code_capacity" | "phenomenological" | "circuit_level";
+    basis: "X" | "Z" | "CSS";
+    rounds: number;
+    noise_type: "depolarizing" | "z_biased" | "erasure" | "crosstalk";
+    p_values: number[];
+    eta: number;
+    p_erasure: number;
+    p_crosstalk: number;
+    decoders: string[];
+    shots_per_point: number;
+    seed: number;
+  }) =>
+    requestJson<{
+      suite_id: string;
+      created_count: number;
+      gate_g2: GateResult;
+      runs: RunRecord[];
+    }>("/api/experiments/run", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };
 
 export function codeLabel(cfg: CodeConfig): string {

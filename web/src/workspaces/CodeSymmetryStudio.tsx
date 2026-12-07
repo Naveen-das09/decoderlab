@@ -297,12 +297,52 @@ export function CodeSymmetryStudio({
                 </button>
               </div>
             </div>
-            <button
-              onClick={handleBuildCustom}
-              className="rounded-md bg-[var(--dl-success)] px-3 py-1 text-xs font-semibold text-[#0C1422]"
-            >
-              Construct &amp; Verify Gate G0
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => {
+                  setCustomKind("hgp");
+                  setHgpSeed("1,1,0\n0,1,1");
+                  void loadInspect({
+                    family: "hgp",
+                    params: {
+                      h1: [
+                        [1, 1, 0],
+                        [0, 1, 1],
+                      ],
+                      h2: [
+                        [1, 1, 0],
+                        [0, 1, 1],
+                      ],
+                    },
+                  });
+                }}
+                className="rounded border border-[var(--dl-border)] px-2 py-1 text-[11px] text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
+              >
+                Try [[13,1,3]] HGP
+              </button>
+              <button
+                onClick={() => {
+                  setCustomKind("bb");
+                  setBbL("2");
+                  setBbM("2");
+                  setBbA("0,0");
+                  setBbB("0,0");
+                  void loadInspect({
+                    family: "bb",
+                    params: { l: 2, m: 2, a_terms: [[0, 0]], b_terms: [[0, 0]] },
+                  });
+                }}
+                className="rounded border border-[var(--dl-error)]/40 px-2 py-1 text-[11px] text-[var(--dl-error)] hover:bg-[var(--dl-error)]/10"
+              >
+                Test Gate G0 Failure (k=0)
+              </button>
+              <button
+                onClick={handleBuildCustom}
+                className="rounded-md bg-[var(--dl-success)] px-3 py-1 text-xs font-semibold text-[#0C1422]"
+              >
+                Construct &amp; Verify Gate G0
+              </button>
+            </div>
           </div>
 
           {customKind === "bb" ? (

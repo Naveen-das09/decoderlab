@@ -99,3 +99,32 @@ def test_api_live_decode_fp32_vs_int8_and_agent_diagnose() -> None:
     diag = r_diag.json()
     assert diag["citation_verification"]["passed"] is True
     assert len(diag["tool_trace"]) >= 4
+
+
+def test_api_live_custom_experiment_runner(tmp_path: Path) -> None:
+    app = create_app(
+        db_path=tmp_path / "live_exp.db", models_dir=REPO_ROOT / "bundles" / "v1_seed" / "models"
+    )
+    client = TestClient(app)
+
+    r_exp = client.post(
+        "/api/experiments/run",
+        json={
+            "suite_id": "user_custom_bias",
+            "code_preset": "bb18",
+            "simulation_mode": "code_capacity",
+            "basis": "Z",
+            "noise_type": "z_biased",
+            "p_values": [0.02, 0.05],
+            "eta": 10.0,
+            "decoders": ["bposd", "equivariant_mpnn_int8_qat"],
+            "shots_per_point": 60,
+            "seed": 7,
+        },
+    )
+    assert r_exp.status_code == 200, r_exp.text
+    body = r_exp.json()
+    # Z-biased auto-expands to X, Z, and combined CSS records
+    assert body["created_count"] >= 4
+    bases = {r["basis"] for r in body["runs"]}
+    assert "CSS" in bases

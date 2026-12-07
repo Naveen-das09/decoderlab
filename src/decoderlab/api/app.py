@@ -22,10 +22,12 @@ from decoderlab.codes.registry import build_code, list_code_presets
 from decoderlab.decoders.base import UnsupportedDecoderError
 from decoderlab.decoders.registry import build_decoder
 from decoderlab.noise.circuits import build_stim_circuit, effective_flip_probability
+from decoderlab.runner.sweep import run_experiment_recipe
 from decoderlab.schemas import (
     QPU_CYCLE_DEADLINES_US,
     CodeConfig,
     DecoderConfig,
+    ExperimentRecipe,
     NoiseConfig,
 )
 from decoderlab.store.catalog import RunStore
@@ -64,6 +66,26 @@ class ExportBundleRequest(BaseModel):
     suite_id: str | None = None
     run_ids: list[str] | None = None
     title: str = "DecoderLab Benchmark Comparison"
+
+
+class LiveExperimentRequest(BaseModel):
+    """Request payload for running a live CPU-bounded custom QEC sweep from the web UI."""
+
+    suite_id: str = "custom_live"
+    code_preset: str = "bb18"
+    simulation_mode: Literal["code_capacity", "phenomenological", "circuit_level"] = "code_capacity"
+    basis: Literal["X", "Z", "CSS"] = "Z"
+    rounds: int = Field(default=1, ge=1, le=5)
+    noise_type: Literal["depolarizing", "z_biased", "erasure", "crosstalk"] = "depolarizing"
+    p_values: list[float] = Field(
+        default_factory=lambda: [0.01, 0.03, 0.05], min_length=1, max_length=6
+    )
+    eta: float = Field(default=1.0, gt=0.0)
+    p_erasure: float = Field(default=0.0, ge=0.0, le=0.5)
+    p_crosstalk: float = Field(default=0.0, ge=0.0, le=0.5)
+    decoders: list[str] = Field(default_factory=lambda: ["bposd", "equivariant_mpnn_int8_qat"])
+    shots_per_point: int = Field(default=150, ge=20, le=1000)
+    seed: int = 42
 
 
 def _estimate_param_compression(
@@ -534,6 +556,98 @@ def create_app(
                 "circuit_hashes": sorted({r.circuit_hash for r in runs}),
             },
             "python_script": regen_script,
+        }
+
+    @api.post("/api/experiments/run")
+    def run_live_experiment(req: LiveExperimentRequest) -> dict[str, Any]:
+        """Run a CPU-bounded custom QEC experiment sweep live and persist runs to the catalog."""
+        from decoderlab.codes.registry import resolve_preset_config
+
+        try:
+            code_cfg = resolve_preset_config(req.code_preset)
+            code_inst = build_code(code_cfg)
+        except CodeAlgebraError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        checkpoints = _find_onnx_checkpoints(resolved_models, code_inst.name)
+        decoder_cfgs: list[DecoderConfig] = []
+        for label in req.decoders:
+            if label == "mwpm":
+                decoder_cfgs.append(
+                    DecoderConfig(
+                        name="mwpm",
+                        params={"erasure_aware": req.noise_type == "erasure"},
+                    )
+                )
+            elif label == "bposd":
+                decoder_cfgs.append(
+                    DecoderConfig(name="bposd", params={"max_iter": 25, "osd_order": 0})
+                )
+            elif label == "bplsd":
+                decoder_cfgs.append(
+                    DecoderConfig(name="bplsd", params={"max_iter": 25, "lsd_order": 0})
+                )
+            elif label == "equivariant_mpnn_fp32" and "fp32" in checkpoints:
+                decoder_cfgs.append(
+                    DecoderConfig(
+                        name="equivariant_mpnn",
+                        params={"onnx_path": str(checkpoints["fp32"]), "precision": "fp32"},
+                    )
+                )
+            elif label == "equivariant_mpnn_int8_qat" and "int8_qat" in checkpoints:
+                decoder_cfgs.append(
+                    DecoderConfig(
+                        name="equivariant_mpnn",
+                        params={"onnx_path": str(checkpoints["int8_qat"]), "precision": "int8_qat"},
+                    )
+                )
+            elif label == "equivariant_mpnn_osd_int8" and "int8_qat" in checkpoints:
+                decoder_cfgs.append(
+                    DecoderConfig(
+                        name="equivariant_mpnn_osd",
+                        params={"onnx_path": str(checkpoints["int8_qat"]), "precision": "int8_qat"},
+                    )
+                )
+
+        if not decoder_cfgs:
+            raise HTTPException(
+                status_code=422,
+                detail="No compatible decoders selected for this code and checkpoint set.",
+            )
+
+        noise_sweep = [
+            NoiseConfig(
+                noise_type=req.noise_type,
+                p=float(p),
+                eta=req.eta,
+                p_erasure=req.p_erasure,
+                p_crosstalk=req.p_crosstalk,
+            )
+            for p in req.p_values
+        ]
+        recipe = ExperimentRecipe(
+            suite_id=req.suite_id,
+            code=code_cfg,
+            simulation_mode=req.simulation_mode,
+            basis=req.basis,
+            rounds=req.rounds,
+            noise_sweep=noise_sweep,
+            decoders=decoder_cfgs,
+            shots_per_point=req.shots_per_point,
+            seed=req.seed,
+            max_reservoir_shots=60,
+        )
+        try:
+            new_runs = run_experiment_recipe(recipe, store)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        g2 = run_gate_g2(new_runs)
+        return {
+            "suite_id": req.suite_id,
+            "created_count": len(new_runs),
+            "gate_g2": g2.model_dump(),
+            "runs": [r.model_dump(mode="json") for r in new_runs],
         }
 
     @api.get("/api/agent/traces")

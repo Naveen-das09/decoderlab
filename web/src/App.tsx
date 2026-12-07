@@ -5,9 +5,11 @@ import {
   BookOpen,
   Command,
   Cpu,
+  HelpCircle,
   Hexagon,
   Moon,
   Sun,
+  X,
 } from "lucide-react";
 import {
   api,
@@ -41,6 +43,7 @@ export function App() {
   const [selectedPresetId, setSelectedPresetId] = useState<string>("bb18");
   const [debuggerTarget, setDebuggerTarget] = useState<DeepLinkShot | null>(null);
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
+  const [showGuide, setShowGuide] = useState<boolean>(true);
 
   // Sync theme class on document root
   useEffect(() => {
@@ -293,6 +296,19 @@ export function App() {
 
           <div className="flex items-center gap-2">
             <button
+              onClick={() => setShowGuide((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors ${
+                showGuide
+                  ? "border-[var(--dl-success)]/60 bg-[var(--dl-success)]/10 text-[var(--dl-success)]"
+                  : "border-[var(--dl-border)] bg-[var(--dl-canvas)] text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
+              }`}
+              title="Toggle step-by-step workspace guide"
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+              <span>How to Use</span>
+            </button>
+
+            <button
               onClick={() => setPaletteOpen(true)}
               className="inline-flex items-center gap-2 rounded-md border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2.5 py-1 text-xs text-[var(--dl-muted)] hover:border-[var(--dl-primary)] hover:text-[var(--dl-text)]"
             >
@@ -315,6 +331,83 @@ export function App() {
 
         {/* Active Workspace Canvas */}
         <main className="flex-1 overflow-y-auto p-5">
+          {showGuide && (
+            <div className="mb-4 flex items-start justify-between gap-4 rounded-lg border border-[var(--dl-primary)]/35 bg-[var(--dl-surface)] px-4 py-3 text-xs">
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="rounded bg-[var(--dl-primary)]/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--dl-primary)]">
+                    Quick Guide · {activeNav.label}
+                  </span>
+                  <span className="text-[11px] text-[var(--dl-muted)]">
+                    {tab === "codes" &&
+                      "Construct algebraic codes, inspect symmetries, and verify Gate G0 CSS algebra."}
+                    {tab === "arena" &&
+                      "Run custom live sweeps or compare classical & quantized neural decoders against QPU cycle clocks."}
+                    {tab === "debugger" &&
+                      "Inject physical errors or erasures live on CPU and audit automated MCP deployment diagnoses."}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-2 pt-0.5 text-[11px] text-[var(--dl-text)] md:grid-cols-3">
+                  {tab === "codes" && (
+                    <>
+                      <div>
+                        <strong className="text-[var(--dl-primary)]">1. Explore Orbits:</strong>{" "}
+                        Click any <code>O0–O5</code> pill to highlight Tanner edges sharing tied weights in <code>EquivariantMPNN</code>.
+                      </div>
+                      <div>
+                        <strong className="text-[var(--dl-success)]">2. Cross-Link Matrix:</strong>{" "}
+                        Click any colored cell in <code>H_Z / H_X</code> to isolate that exact stabilizer check and data qubit.
+                      </div>
+                      <div>
+                        <strong className="text-[var(--dl-warning)]">3. Build Your Own:</strong>{" "}
+                        Click <strong>Custom Algebra</strong> to edit BB polynomials or HGP seed matrices and test Gate G0 live.
+                      </div>
+                    </>
+                  )}
+                  {tab === "arena" && (
+                    <>
+                      <div>
+                        <strong className="text-[var(--dl-primary)]">1. Run Live Sweep:</strong>{" "}
+                        Click <strong>+ New Experiment</strong> to sweep your own noise model (try <code>Z-biased</code> or <code>Erasure</code>) live.
+                      </div>
+                      <div>
+                        <strong className="text-[var(--dl-success)]">2. Inspect Any Point:</strong>{" "}
+                        Click any dot on the LER plot to view Wilson 95% CIs, SHA-256 hashes, and jump straight to failed shots.
+                      </div>
+                      <div>
+                        <strong className="text-[var(--dl-warning)]">3. Check QPU Backlog:</strong>{" "}
+                        Switch <strong>QPU Clock</strong> (1 µs / 100 µs / 1 ms) and export paper-ready white-theme SVG + Python scripts.
+                      </div>
+                    </>
+                  )}
+                  {tab === "debugger" && (
+                    <>
+                      <div>
+                        <strong className="text-[var(--dl-primary)]">1. Inject Errors Live:</strong>{" "}
+                        Click any data qubit (or <strong>Sample</strong>) to run FP32 ONNX, INT8-QAT ONNX &amp; BP+OSD live on CPU.
+                      </div>
+                      <div>
+                        <strong className="text-[var(--dl-success)]">2. Spot INT8 Drift:</strong>{" "}
+                        Toggle <code>|Δp| FP32 vs INT8</code> or click a decoder card to inspect its correction ring <code>C</code> on the graph.
+                      </div>
+                      <div>
+                        <strong className="text-[var(--dl-warning)]">3. Run MCP Agent:</strong>{" "}
+                        Click <strong>Run Diagnosis</strong> on the right (no key needed, or BYOK) or click <code>shot_id ↗</code> to load failed shots.
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+              <button
+                onClick={() => setShowGuide(false)}
+                className="rounded p-1 text-[var(--dl-muted)] hover:bg-[var(--dl-surface-2)] hover:text-[var(--dl-text)]"
+                title="Hide guide (re-open via 'How to Use' anytime)"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
           {tab === "codes" && (
             <CodeSymmetryStudio
               presets={presets}

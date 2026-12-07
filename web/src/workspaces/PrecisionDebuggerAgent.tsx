@@ -63,6 +63,7 @@ export function PrecisionDebuggerAgent({ initialTarget }: PrecisionDebuggerAgent
   const [diagModalOpen, setDiagModalOpen] = useState<boolean>(false);
   const [diagCode, setDiagCode] = useState<string>("bb72");
   const [diagDeadline, setDiagDeadline] = useState<string>("100");
+  const [diagGoal, setDiagGoal] = useState<string>("");
   const [diagProvider, setDiagProvider] = useState<"deterministic" | "openai" | "anthropic" | "gemini">(
     "deterministic"
   );
@@ -181,6 +182,7 @@ export function PrecisionDebuggerAgent({ initialTarget }: PrecisionDebuggerAgent
         suite_id: "v1_flagship_seed",
         code_preset: diagCode,
         qpu_deadline_us: parseFloat(diagDeadline) || 100.0,
+        goal: diagGoal.trim() || undefined,
         provider: diagProvider,
         api_key: diagProvider === "deterministic" ? undefined : diagApiKey || undefined,
         counterfactual_shots: 200,
@@ -890,6 +892,16 @@ export function PrecisionDebuggerAgent({ initialTarget }: PrecisionDebuggerAgent
                   value={diagDeadline}
                   onChange={(e) => setDiagDeadline(e.target.value)}
                   className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2.5 py-1.5 text-[var(--dl-text)]"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-[var(--dl-muted)]">Custom Diagnostic Question (Optional)</span>
+                <input
+                  value={diagGoal}
+                  onChange={(e) => setDiagGoal(e.target.value)}
+                  placeholder="e.g. Can INT8-QAT meet trapped-ion 100us budget with <2% LER loss?"
+                  className="rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2.5 py-1.5 text-[var(--dl-text)]"
                 />
               </label>
 

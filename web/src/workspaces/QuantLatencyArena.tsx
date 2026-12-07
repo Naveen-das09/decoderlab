@@ -6,6 +6,8 @@ import {
   CheckCircle2,
   Download,
   FileCode2,
+  FlaskConical,
+  Play,
   X,
 } from "lucide-react";
 import {
@@ -45,6 +47,7 @@ export function QuantLatencyArena({
   const [profiles, setProfiles] = useState<LatencyProfile[]>([]);
   const [quantFlips, setQuantFlips] = useState<QuantFlipRecord[]>([]);
   const [codeFilter, setCodeFilter] = useState<string>("bb18");
+  const [suiteFilter, setSuiteFilter] = useState<string>("all");
   const [modeFilter, setModeFilter] = useState<string>("code_capacity");
   const [batchSize, setBatchSize] = useState<number>(1);
   const [deadlineKey, setDeadlineKey] = useState<"superconducting" | "trapped_ion" | "neutral_atom">(
@@ -53,20 +56,53 @@ export function QuantLatencyArena({
   const [selectedRun, setSelectedRun] = useState<RunRecord | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportData, setExportData] = useState<ExportBundleResponse | null>(null);
+
+  // Live Custom Experiment Builder Drawer state
+  const [expDrawerOpen, setExpDrawerOpen] = useState(false);
+  const [expSuite, setExpSuite] = useState("custom_live");
+  const [expCode, setExpCode] = useState("bb18");
+  const [expMode, setExpMode] = useState<"code_capacity" | "phenomenological" | "circuit_level">(
+    "code_capacity"
+  );
+  const [expNoise, setExpNoise] = useState<"depolarizing" | "z_biased" | "erasure" | "crosstalk">(
+    "z_biased"
+  );
+  const [expPText, setExpPText] = useState("0.01, 0.03, 0.05");
+  const [expEta, setExpEta] = useState("10");
+  const [expErasure, setExpErasure] = useState("0.10");
+  const [expShots, setExpShots] = useState("150");
+  const [expDecoders, setExpDecoders] = useState<string[]>([
+    "bposd",
+    "bplsd",
+    "equivariant_mpnn_fp32",
+    "equivariant_mpnn_int8_qat",
+  ]);
+  const [expRunning, setExpRunning] = useState(false);
+  const [expError, setExpError] = useState<string | null>(null);
+  const [expBanner, setExpBanner] = useState<string | null>(null);
+
   const lerChartRef = useRef<echarts.ECharts | null>(null);
 
-  useEffect(() => {
-    void Promise.all([
+  const refreshData = async () => {
+    const [rRes, lRes, qRes] = await Promise.all([
       api.listRuns(),
       api.listLatency(),
       api.listQuantFlips(),
-    ]).then(([rRes, lRes, qRes]) => {
-      setRuns(rRes.runs);
-      setGateG2(rRes.gate_g2);
-      setProfiles(lRes.profiles);
-      setQuantFlips(qRes.quant_flips);
-    });
+    ]);
+    setRuns(rRes.runs);
+    setGateG2(rRes.gate_g2);
+    setProfiles(lRes.profiles);
+    setQuantFlips(qRes.quant_flips);
+  };
+
+  useEffect(() => {
+    void refreshData();
   }, []);
+
+  const availableSuites = useMemo(
+    () => Array.from(new Set(runs.map((r) => r.suite_id))).sort(),
+    [runs]
+  );
 
   const availableCodes = useMemo(
     () => Array.from(new Set(runs.map((r) => codeLabel(r.code_config)))).sort(),
@@ -77,11 +113,51 @@ export function QuantLatencyArena({
     () =>
       runs.filter(
         (r) =>
+          (suiteFilter === "all" || r.suite_id === suiteFilter) &&
           codeLabel(r.code_config) === codeFilter &&
           r.simulation_mode === modeFilter
       ),
-    [runs, codeFilter, modeFilter]
+    [runs, suiteFilter, codeFilter, modeFilter]
   );
+
+  const handleRunCustomExperiment = async () => {
+    setExpRunning(true);
+    setExpError(null);
+    try {
+      const pVals = expPText
+        .split(",")
+        .map((s) => parseFloat(s.trim()))
+        .filter((v) => !Number.isNaN(v) && v >= 0 && v <= 0.5);
+      if (pVals.length === 0) throw new Error("Enter at least one valid p value in [0, 0.5].");
+      const res = await api.runExperiment({
+        suite_id: expSuite.trim() || "custom_live",
+        code_preset: expCode,
+        simulation_mode: expMode,
+        basis: "Z",
+        rounds: expMode === "code_capacity" ? 1 : 3,
+        noise_type: expNoise,
+        p_values: pVals,
+        eta: parseFloat(expEta) || 1.0,
+        p_erasure: expNoise === "erasure" ? parseFloat(expErasure) || 0.1 : 0.0,
+        p_crosstalk: expNoise === "crosstalk" ? 0.04 : 0.0,
+        decoders: expDecoders,
+        shots_per_point: Math.min(1000, Math.max(20, parseInt(expShots, 10) || 150)),
+        seed: Math.floor(Math.random() * 10000),
+      });
+      await refreshData();
+      setSuiteFilter(res.suite_id);
+      setCodeFilter(expCode);
+      setModeFilter(expMode);
+      setExpBanner(
+        `Live sweep complete: created ${res.created_count} validated run(s) in suite "${res.suite_id}" (${expNoise}).`
+      );
+      setExpDrawerOpen(false);
+    } catch (e) {
+      setExpError(e instanceof Error ? e.message : "Experiment failed");
+    } finally {
+      setExpRunning(false);
+    }
+  };
 
   // Check protocol matching on currently displayed runs
   const protocolWarning = useMemo(() => {
@@ -343,6 +419,27 @@ export function QuantLatencyArena({
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <label className="flex items-center gap-1.5">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
+              Suite
+            </span>
+            <select
+              value={suiteFilter}
+              onChange={(e) => {
+                setSuiteFilter(e.target.value);
+                setSelectedRun(null);
+              }}
+              className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2 py-1 text-[var(--dl-text)]"
+            >
+              <option value="all">all suites</option>
+              {availableSuites.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex items-center gap-1.5">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
               Code
             </span>
             <select
@@ -412,14 +509,39 @@ export function QuantLatencyArena({
           </label>
         </div>
 
-        <button
-          onClick={() => void openExportDrawer()}
-          className="inline-flex items-center gap-1.5 rounded-md bg-[var(--dl-primary)] px-3 py-1.5 text-xs font-semibold text-[#0C1422] transition-opacity hover:opacity-90"
-        >
-          <Download className="h-3.5 w-3.5" />
-          Export Figure Package
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => {
+              setExpError(null);
+              setExpDrawerOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--dl-success)] px-3 py-1.5 text-xs font-semibold text-[#0C1422] transition-opacity hover:opacity-90"
+          >
+            <FlaskConical className="h-3.5 w-3.5" />
+            + New Experiment
+          </button>
+
+          <button
+            onClick={() => void openExportDrawer()}
+            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--dl-primary)] px-3 py-1.5 text-xs font-semibold text-[#0C1422] transition-opacity hover:opacity-90"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export Figure
+          </button>
+        </div>
       </div>
+
+      {expBanner && (
+        <div className="flex items-center justify-between rounded-lg border border-[var(--dl-success)]/50 bg-[var(--dl-success)]/10 px-4 py-2 text-xs text-[var(--dl-success)]">
+          <span className="inline-flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            {expBanner}
+          </span>
+          <button onClick={() => setExpBanner(null)} className="text-[var(--dl-muted)] hover:text-[var(--dl-text)]">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Unmatched Protocol Warning (Gate G2) */}
       {(protocolWarning || (gateG2 && !gateG2.passed && filteredRuns.length === 0)) && (
@@ -691,6 +813,192 @@ export function QuantLatencyArena({
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Live Custom Experiment Builder Drawer */}
+      {expDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-[2px]"
+          onClick={() => setExpDrawerOpen(false)}
+        >
+          <div
+            className="flex h-full w-full max-w-md flex-col border-l border-[var(--dl-border)] bg-[var(--dl-surface)] p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between border-b border-[var(--dl-border)] pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-[var(--dl-text)]">
+                  Run Live Custom QEC Experiment
+                </h3>
+                <p className="text-[11px] text-[var(--dl-muted)]">
+                  Executes real Stim sampling + G0–G3 gates + classical &amp; ONNX decoders live on CPU
+                </p>
+              </div>
+              <button
+                onClick={() => setExpDrawerOpen(false)}
+                className="rounded p-1 text-[var(--dl-muted)] hover:bg-[var(--dl-surface-2)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-1 flex-col gap-3 overflow-y-auto text-xs">
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="flex flex-col gap-1">
+                  <span className="text-[var(--dl-muted)]">Suite Name</span>
+                  <input
+                    value={expSuite}
+                    onChange={(e) => setExpSuite(e.target.value)}
+                    className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2.5 py-1.5 text-[var(--dl-text)]"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[var(--dl-muted)]">Code Preset</span>
+                  <select
+                    value={expCode}
+                    onChange={(e) => setExpCode(e.target.value)}
+                    className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2.5 py-1.5 text-[var(--dl-text)]"
+                  >
+                    <option value="surface_d3">surface_d3 [[9,1,3]]</option>
+                    <option value="surface_d5">surface_d5 [[25,1,5]]</option>
+                    <option value="hgp25">hgp25 [[25,1,4]]</option>
+                    <option value="bb18">bb18 [[18,4,4]]</option>
+                    <option value="bb72">bb72 [[72,12,6]]</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="flex flex-col gap-1">
+                  <span className="text-[var(--dl-muted)]">Simulation Mode</span>
+                  <select
+                    value={expMode}
+                    onChange={(e) =>
+                      setExpMode(
+                        e.target.value as "code_capacity" | "phenomenological" | "circuit_level"
+                      )
+                    }
+                    className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2.5 py-1.5 text-[var(--dl-text)]"
+                  >
+                    <option value="code_capacity">code_capacity</option>
+                    <option value="phenomenological">phenomenological (3 rounds)</option>
+                    <option value="circuit_level">circuit_level (Surface only)</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[var(--dl-muted)]">Noise Channel</span>
+                  <select
+                    value={expNoise}
+                    onChange={(e) =>
+                      setExpNoise(
+                        e.target.value as "depolarizing" | "z_biased" | "erasure" | "crosstalk"
+                      )
+                    }
+                    className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2.5 py-1.5 text-[var(--dl-text)]"
+                  >
+                    <option value="depolarizing">Depolarizing</option>
+                    <option value="z_biased">Z-Biased (auto X+Z dual basis)</option>
+                    <option value="erasure">Heralded Erasure (Stim)</option>
+                    <option value="crosstalk">Correlated Crosstalk</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="flex flex-col gap-1">
+                  <span className="text-[var(--dl-muted)]">Physical Error Sweep p</span>
+                  <input
+                    value={expPText}
+                    onChange={(e) => setExpPText(e.target.value)}
+                    placeholder="0.01, 0.03, 0.05"
+                    className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2.5 py-1.5 text-[var(--dl-text)]"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[var(--dl-muted)]">Shots / Point (20–1000)</span>
+                  <input
+                    value={expShots}
+                    onChange={(e) => setExpShots(e.target.value)}
+                    className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2.5 py-1.5 text-[var(--dl-text)]"
+                  />
+                </label>
+              </div>
+
+              {expNoise === "z_biased" && (
+                <label className="flex flex-col gap-1">
+                  <span className="text-[var(--dl-muted)]">
+                    Bias Ratio η = p_Z / (p_X + p_Y) — automatically runs X, Z &amp; combined CSS
+                  </span>
+                  <input
+                    value={expEta}
+                    onChange={(e) => setExpEta(e.target.value)}
+                    className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2.5 py-1.5 text-[var(--dl-text)]"
+                  />
+                </label>
+              )}
+
+              {expNoise === "erasure" && (
+                <label className="flex flex-col gap-1">
+                  <span className="text-[var(--dl-muted)]">Heralded Erasure Probability</span>
+                  <input
+                    value={expErasure}
+                    onChange={(e) => setExpErasure(e.target.value)}
+                    className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2.5 py-1.5 text-[var(--dl-text)]"
+                  />
+                </label>
+              )}
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[var(--dl-muted)]">Decoders to Benchmark</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {[
+                    ["bposd", "BP+OSD"],
+                    ["bplsd", "BP+LSD"],
+                    ["mwpm", "MWPM (Surface)"],
+                    ["equivariant_mpnn_fp32", "Equiv MPNN · FP32"],
+                    ["equivariant_mpnn_int8_qat", "Equiv MPNN · INT8-QAT"],
+                    ["equivariant_mpnn_osd_int8", "Equiv+OSD · INT8"],
+                  ].map(([id, lbl]) => {
+                    const checked = expDecoders.includes(id);
+                    return (
+                      <label
+                        key={id}
+                        className="flex cursor-pointer items-center gap-2 rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2.5 py-1.5"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setExpDecoders((prev) =>
+                              checked ? prev.filter((x) => x !== id) : [...prev, id]
+                            )
+                          }
+                          className="accent-[var(--dl-primary)]"
+                        />
+                        <span className="text-[11px] text-[var(--dl-text)]">{lbl}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {expError && (
+                <div className="rounded border border-[var(--dl-error)]/50 bg-[var(--dl-error)]/10 p-2.5 text-[11px] text-[var(--dl-error)]">
+                  {expError}
+                </div>
+              )}
+
+              <button
+                disabled={expRunning || expDecoders.length === 0}
+                onClick={() => void handleRunCustomExperiment()}
+                className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-[var(--dl-success)] px-3 py-2 font-semibold text-[#0C1422] disabled:opacity-60"
+              >
+                <Play className="h-3.5 w-3.5" />
+                {expRunning ? "Running Live Stim Sweep on CPU..." : "Run Experiment & Plot Results"}
+              </button>
+            </div>
           </div>
         </div>
       )}
