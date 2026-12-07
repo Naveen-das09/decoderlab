@@ -354,3 +354,59 @@ def hpc_merge_cmd(
     store = RunStore(db)
     counts = merge_hpc_bundle(input_dir, store)
     console.print(f"[green]Merged bundle from {input_dir}[/green]: {counts}")
+
+
+@app.command("diagnose")
+def diagnose_cmd(
+    db: Annotated[Path, typer.Option("--db", exists=True)] = Path("bundles/v1_seed/catalog.db"),
+    suite: Annotated[str, typer.Option("--suite")] = "v1_flagship_seed",
+    code: Annotated[str, typer.Option("--code")] = "bb72",
+    budget_us: Annotated[float, typer.Option("--budget-us")] = 100.0,
+    save: Annotated[bool, typer.Option("--save/--no-save")] = True,
+) -> None:
+    """Run the citation-verified Deployment-Budget & Precision Diagnosis Agent."""
+    from decoderlab.agent.diagnosis import DiagnosisAgent
+    from decoderlab.agent.tools import DecoderLabTools
+
+    store = RunStore(db)
+    tools = DecoderLabTools(store)
+    agent = DiagnosisAgent(tools)
+    report = agent.run_diagnosis(suite_id=suite, code_preset=code, qpu_deadline_us=budget_us)
+    if save:
+        store.save_agent_trace(
+            report.trace_id,
+            report.suite_id,
+            report.created_at.isoformat(),
+            report.model_dump(mode="json"),
+        )
+    console.print(f"[bold cyan]Diagnosis {report.trace_id}[/bold cyan] — {report.summary}")
+    for f in report.findings:
+        console.print(f"  • [{f.severity}] {f.title}: {f.evidence}")
+    console.print(f"[green]Citations:[/green] {report.citation_verification.detail}")
+
+
+@app.command("serve")
+def serve_cmd(
+    db: Annotated[Path, typer.Option("--db")] = Path("bundles/v1_seed/catalog.db"),
+    host: Annotated[str, typer.Option("--host")] = "127.0.0.1",
+    port: Annotated[int, typer.Option("--port")] = 8000,
+    static_dir: Annotated[Path | None, typer.Option("--static-dir")] = None,
+) -> None:
+    """Launch the stateless CPU FastAPI server (and optional built React UI)."""
+    import uvicorn
+
+    from decoderlab.api.app import create_app
+
+    api = create_app(db_path=db, static_dir=static_dir)
+    uvicorn.run(api, host=host, port=port)
+
+
+@app.command("mcp")
+def mcp_cmd(
+    db: Annotated[Path, typer.Option("--db")] = Path("bundles/v1_seed/catalog.db"),
+) -> None:
+    """Start the native 5-tool DecoderLab MCP server over stdio."""
+    from decoderlab.mcp.server import create_mcp_server
+
+    server = create_mcp_server(db)
+    server.run(transport="stdio")

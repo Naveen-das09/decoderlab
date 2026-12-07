@@ -59,6 +59,7 @@ dev = [
 
 [project.scripts]
 decoderlab = "decoderlab.cli:app"
+decoderlab-mcp = "decoderlab.mcp.server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/decoderlab"]

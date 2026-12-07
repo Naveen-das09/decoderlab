@@ -1,0 +1,566 @@
+"""Stateless, PyTorch-free CPU FastAPI backend powering DecoderLab's 3-Workspace Web Workbench."""
+
+from __future__ import annotations
+
+import csv
+import io
+import os
+from pathlib import Path
+from typing import Any, Literal
+
+import numpy as np
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from decoderlab import __version__
+from decoderlab.agent.diagnosis import DiagnosisAgent
+from decoderlab.agent.tools import DecoderLabTools
+from decoderlab.codes.base import CodeAlgebraError
+from decoderlab.codes.registry import build_code, list_code_presets
+from decoderlab.decoders.base import UnsupportedDecoderError
+from decoderlab.decoders.registry import build_decoder
+from decoderlab.noise.circuits import build_stim_circuit, effective_flip_probability
+from decoderlab.schemas import (
+    QPU_CYCLE_DEADLINES_US,
+    CodeConfig,
+    DecoderConfig,
+    NoiseConfig,
+)
+from decoderlab.store.catalog import RunStore
+from decoderlab.validation.gates import run_gate_g0, run_gate_g2
+
+
+class LiveDecodeRequest(BaseModel):
+    """Request payload for Workspace 3's Live CPU Syndrome & Precision Debugger."""
+
+    code_config: CodeConfig
+    basis: Literal["X", "Z"] = "Z"
+    error_vector: list[int] | None = None
+    syndrome: list[int] | None = None
+    erasure_mask: list[int] | None = None
+    p: float = Field(default=0.04, ge=0.0, le=0.5)
+    sample_random: bool = False
+    seed: int = 42
+
+
+class DiagnoseRequest(BaseModel):
+    """Request payload for triggering a stateless diagnosis run (deterministic or BYOK)."""
+
+    suite_id: str = "v1_flagship_seed"
+    code_preset: str = "bb72"
+    qpu_deadline_us: float = Field(default=100.0, gt=0.0)
+    goal: str | None = None
+    provider: Literal["deterministic", "openai", "anthropic", "gemini"] = "deterministic"
+    api_key: str | None = None
+    counterfactual_shots: int = Field(default=200, ge=20, le=2000)
+    persist_trace: bool = False
+
+
+class ExportBundleRequest(BaseModel):
+    """Request payload for Journal-Light reproducible publication export."""
+
+    suite_id: str | None = None
+    run_ids: list[str] | None = None
+    title: str = "DecoderLab Benchmark Comparison"
+
+
+def _estimate_param_compression(
+    n: int, m: int, num_orbits: int, hidden_dim: int = 32, num_iters: int = 3
+) -> dict[str, Any]:
+    """Analytical parameter count comparison: EquivariantMPNN vs StandardMPNN (PyTorch-free)."""
+    # Equivariant: v_init + c_init + T*(2*K*C*C + 2*(C+1)*C + 2*C) + readout_hidden + readout
+    eq_params = (
+        (hidden_dim * 2) * 2
+        + num_iters
+        * (
+            2 * num_orbits * hidden_dim * hidden_dim
+            + 2 * (hidden_dim + 1) * hidden_dim
+            + 2 * hidden_dim
+        )
+        + (hidden_dim * hidden_dim + hidden_dim)
+        + (hidden_dim + 1)
+    )
+    # Standard: node positional embeddings + dense node_mixer((n+m) -> n*C) + layers
+    std_params = (
+        (n + m) * hidden_dim
+        + (n + m + 1) * (n * hidden_dim)
+        + num_iters * (2 * (hidden_dim * hidden_dim + hidden_dim))
+        + (hidden_dim * hidden_dim + hidden_dim)
+        + (hidden_dim + 1)
+    )
+    return {
+        "hidden_dim": hidden_dim,
+        "num_iters": num_iters,
+        "equivariant_params": eq_params,
+        "standard_params": std_params,
+        "reduction_factor": round(std_params / max(1, eq_params), 2),
+    }
+
+
+def _find_onnx_checkpoints(models_dir: Path, code_name: str) -> dict[str, Path]:
+    """Locate static FP32 and INT8-QAT/PTQ ONNX checkpoints matching `code_name`."""
+    found: dict[str, Path] = {}
+    if not models_dir.exists():
+        return found
+    for prec in ("fp32", "int8_qat", "int8_ptq"):
+        matches = sorted(models_dir.glob(f"{code_name}*{prec}.onnx"))
+        if matches:
+            found[prec] = matches[0]
+    return found
+
+
+def create_app(
+    db_path: Path | str | None = None,
+    models_dir: Path | str | None = None,
+    static_dir: Path | str | None = None,
+) -> FastAPI:
+    """Create the stateless CPU FastAPI application."""
+    resolved_db = Path(db_path or os.environ.get("DECODERLAB_DB", "bundles/v1_seed/catalog.db"))
+    resolved_models = Path(
+        models_dir or os.environ.get("DECODERLAB_MODELS_DIR", str(resolved_db.parent / "models"))
+    )
+    store = RunStore(resolved_db)
+    tools = DecoderLabTools(store, models_dir=resolved_models)
+    agent = DiagnosisAgent(tools)
+
+    api = FastAPI(
+        title="DecoderLab API",
+        version=__version__,
+        description=(
+            "Stateless CPU REST API for Algebraic Quantum Code Construction, "
+            "ONNX FP32/INT8 Live Decoding, QPU Latency Profiling, and Agentic Diagnostics."
+        ),
+    )
+
+    api.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @api.get("/api/health")
+    def health() -> dict[str, Any]:
+        runs = store.list_runs()
+        suites = sorted({r.suite_id for r in runs})
+        return {
+            "status": "ok",
+            "version": __version__,
+            "cpu_live_mode": True,
+            "pytorch_loaded": False,
+            "db_path": str(resolved_db),
+            "suites": suites,
+            "counts": {
+                "runs": len(runs),
+                "models": len(store.list_model_manifests()),
+                "latency_profiles": len(store.list_latency_profiles()),
+                "quant_flips": len(store.list_quant_flips()),
+                "agent_traces": len(store.list_agent_traces()),
+            },
+            "qpu_deadlines_us": QPU_CYCLE_DEADLINES_US,
+        }
+
+    @api.get("/api/codes/presets")
+    def get_code_presets() -> dict[str, Any]:
+        return {"presets": list_code_presets()}
+
+    @api.post("/api/codes/inspect")
+    def inspect_code(config: CodeConfig) -> dict[str, Any]:
+        try:
+            code = build_code(config)
+        except CodeAlgebraError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        g0 = run_gate_g0(code)
+        checkpoints = _find_onnx_checkpoints(resolved_models, code.name)
+        m_z = int(code.hz.shape[0])
+        comp = _estimate_param_compression(code.n, m_z, code.num_z_orbits)
+
+        return {
+            "summary": code.to_summary_dict(),
+            "gate_g0": g0.model_dump(),
+            "param_compression": comp,
+            "onnx_models_available": sorted(checkpoints),
+            "hx": code.hx.astype(int).tolist(),
+            "hz": code.hz.astype(int).tolist(),
+            "lx": code.lx.astype(int).tolist(),
+            "lz": code.lz.astype(int).tolist(),
+            "data_coords": [list(pt) for pt in code.data_coords],
+            "check_x_coords": [list(pt) for pt in code.check_x_coords],
+            "check_z_coords": [list(pt) for pt in code.check_z_coords],
+            "edges": [
+                {
+                    "check_idx": e.check_idx,
+                    "data_idx": e.data_idx,
+                    "check_type": e.check_type,
+                    "orbit_id": e.orbit_id,
+                }
+                for e in code.edges
+            ],
+        }
+
+    @api.get("/api/runs")
+    def list_runs(
+        suite_id: str | None = Query(default=None),
+        code_family: str | None = Query(default=None),
+        decoder_name: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        runs = store.list_runs(
+            suite_id=suite_id, code_family=code_family, decoder_name=decoder_name
+        )
+        g2 = run_gate_g2(runs)
+        return {
+            "gate_g2": g2.model_dump(),
+            "runs": [r.model_dump(mode="json") for r in runs],
+        }
+
+    @api.get("/api/runs/{run_id}")
+    def get_run(run_id: str) -> dict[str, Any]:
+        try:
+            rec = store.get_run(run_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return rec.model_dump(mode="json")
+
+    @api.get("/api/runs/{run_id}/shots")
+    def get_run_shots(run_id: str, limit: int = Query(default=60, ge=1, le=200)) -> dict[str, Any]:
+        try:
+            rec = store.get_run(run_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        shots = store.load_shots(run_id)[:limit]
+        return {"run_id": run_id, "simulation_mode": rec.simulation_mode, "shots": shots}
+
+    @api.get("/api/latency")
+    def list_latency(
+        suite_id: str | None = Query(default=None),
+        batch_size: int | None = Query(default=None),
+    ) -> dict[str, Any]:
+        profs = store.list_latency_profiles(suite_id=suite_id, batch_size=batch_size)
+        return {
+            "qpu_deadlines_us": QPU_CYCLE_DEADLINES_US,
+            "profiles": [p.model_dump(mode="json") for p in profs],
+        }
+
+    @api.get("/api/quant-flips")
+    def list_quant_flips(suite_id: str | None = Query(default=None)) -> dict[str, Any]:
+        flips = store.list_quant_flips(suite_id=suite_id)
+        return {"quant_flips": [f.model_dump(mode="json") for f in flips]}
+
+    @api.get("/api/models")
+    def list_models() -> dict[str, Any]:
+        manifests = store.list_model_manifests()
+        return {"models": [m.model_dump(mode="json") for m in manifests]}
+
+    @api.post("/api/decode/live")
+    def decode_live(req: LiveDecodeRequest) -> dict[str, Any]:
+        """Run classical & ONNX FP32/INT8 decoders side-by-side live on CPU for a single shot."""
+        try:
+            code = build_code(req.code_config)
+        except CodeAlgebraError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        h_mat = code.hz if req.basis == "Z" else code.hx
+        l_mat = code.lz if req.basis == "Z" else code.lx
+        m_checks = int(h_mat.shape[0])
+
+        if req.sample_random:
+            rng = np.random.default_rng(req.seed)
+            p_flip = effective_flip_probability(NoiseConfig(p=req.p), req.basis)
+            err = (rng.random(code.n) < p_flip).astype(np.uint8)
+            syn = ((h_mat.astype(np.int64) @ err.astype(np.int64)) % 2).astype(np.uint8)
+        elif req.error_vector is not None:
+            if len(req.error_vector) != code.n:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"error_vector length {len(req.error_vector)} != code.n ({code.n})",
+                )
+            err = (np.asarray(req.error_vector, dtype=np.uint8) & np.uint8(1)).astype(np.uint8)
+            syn = ((h_mat.astype(np.int64) @ err.astype(np.int64)) % 2).astype(np.uint8)
+        elif req.syndrome is not None:
+            if len(req.syndrome) != m_checks:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"syndrome length {len(req.syndrome)} != {m_checks}",
+                )
+            err = np.zeros(code.n, dtype=np.uint8)
+            syn = (np.asarray(req.syndrome, dtype=np.uint8) & np.uint8(1)).astype(np.uint8)
+        else:
+            err = np.zeros(code.n, dtype=np.uint8)
+            syn = np.zeros(m_checks, dtype=np.uint8)
+
+        erasure = (
+            np.asarray(req.erasure_mask, dtype=np.uint8) & 1
+            if req.erasure_mask is not None and len(req.erasure_mask) == code.n
+            else np.zeros(code.n, dtype=np.uint8)
+        )
+        p_eff = max(1e-5, min(0.49, effective_flip_probability(NoiseConfig(p=req.p), req.basis)))
+        base_llr = float(np.log((1.0 - p_eff) / p_eff))
+        llrs = np.where(erasure == 1, 0.0, base_llr).astype(np.float32)
+
+        true_obs = ((l_mat.astype(np.int64) @ err.astype(np.int64)) % 2).astype(np.uint8)
+        built = build_stim_circuit(
+            code, NoiseConfig(p=max(req.p, 0.01)), simulation_mode="code_capacity", basis=req.basis
+        )
+
+        results: list[dict[str, Any]] = []
+        checkpoints = _find_onnx_checkpoints(resolved_models, code.name)
+
+        candidate_configs: list[tuple[str, DecoderConfig]] = []
+        if "fp32" in checkpoints:
+            candidate_configs.append(
+                (
+                    "equivariant_mpnn_fp32",
+                    DecoderConfig(
+                        name="equivariant_mpnn",
+                        params={"onnx_path": str(checkpoints["fp32"]), "precision": "fp32"},
+                    ),
+                )
+            )
+        if "int8_qat" in checkpoints:
+            candidate_configs.append(
+                (
+                    "equivariant_mpnn_int8_qat",
+                    DecoderConfig(
+                        name="equivariant_mpnn",
+                        params={"onnx_path": str(checkpoints["int8_qat"]), "precision": "int8_qat"},
+                    ),
+                )
+            )
+            candidate_configs.append(
+                (
+                    "equivariant_mpnn_osd_int8",
+                    DecoderConfig(
+                        name="equivariant_mpnn_osd",
+                        params={"onnx_path": str(checkpoints["int8_qat"]), "precision": "int8_qat"},
+                    ),
+                )
+            )
+        elif "int8_ptq" in checkpoints:
+            candidate_configs.append(
+                (
+                    "equivariant_mpnn_int8_ptq",
+                    DecoderConfig(
+                        name="equivariant_mpnn",
+                        params={"onnx_path": str(checkpoints["int8_ptq"]), "precision": "int8_ptq"},
+                    ),
+                )
+            )
+
+        candidate_configs.extend(
+            [
+                ("bposd", DecoderConfig(name="bposd", params={"max_iter": 30, "osd_order": 0})),
+                ("bplsd", DecoderConfig(name="bplsd", params={"max_iter": 30, "lsd_order": 0})),
+            ]
+        )
+        if code.family == "surface":
+            candidate_configs.append(
+                ("mwpm", DecoderConfig(name="mwpm", params={"erasure_aware": bool(erasure.any())}))
+            )
+
+        fp32_posteriors: np.ndarray | None = None
+        int8_posteriors: np.ndarray | None = None
+
+        for label, dcfg in candidate_configs:
+            dec = build_decoder(dcfg)
+            try:
+                dec.prepare(code, built)
+                res = dec.decode_batch(
+                    syn[None, :], channel_llrs=llrs[None, :], erasure_masks=erasure[None, :]
+                )
+            except UnsupportedDecoderError as exc:
+                results.append({"label": label, "supported": False, "reason": str(exc)})
+                continue
+
+            corr = (
+                res.corrections[0]
+                if res.corrections is not None
+                else np.zeros(code.n, dtype=np.uint8)
+            )
+            residual = (err ^ corr).astype(int)
+            pred_obs = res.observable_preds[0]
+            logical_fail = bool(np.any(pred_obs != true_obs))
+            post_list = (
+                np.round(res.posteriors[0], 4).tolist() if res.posteriors is not None else None
+            )
+            if label == "equivariant_mpnn_fp32" and res.posteriors is not None:
+                fp32_posteriors = res.posteriors[0]
+            if label.startswith("equivariant_mpnn_int8") and res.posteriors is not None:
+                int8_posteriors = res.posteriors[0]
+
+            results.append(
+                {
+                    "label": label,
+                    "decoder": dcfg.name,
+                    "precision": dcfg.params.get("precision", "classical"),
+                    "supported": True,
+                    "logical_error": logical_fail,
+                    "correction": corr.astype(int).tolist(),
+                    "correction_weight": int(np.sum(corr)),
+                    "residual": residual.tolist(),
+                    "observable_pred": pred_obs.astype(int).tolist(),
+                    "latency_us": round(float(res.latencies_us[0]), 2),
+                    "posteriors": post_list,
+                    "bp_converged": (
+                        bool(res.diagnostics["bp_converged"][0])
+                        if "bp_converged" in res.diagnostics
+                        else None
+                    ),
+                    "bp_iterations": (
+                        int(res.diagnostics["bp_iterations"][0])
+                        if "bp_iterations" in res.diagnostics
+                        else None
+                    ),
+                }
+            )
+
+        posterior_drift = (
+            np.round(np.abs(fp32_posteriors - int8_posteriors), 5).tolist()
+            if fp32_posteriors is not None and int8_posteriors is not None
+            else None
+        )
+        onnx_notice = (
+            None
+            if checkpoints
+            else "Static ONNX checkpoint not compiled for this topology — classical decoders active"
+        )
+
+        return {
+            "code_name": code.name,
+            "basis": req.basis,
+            "error_vector": err.astype(int).tolist(),
+            "erasure_mask": erasure.astype(int).tolist(),
+            "syndrome": syn.astype(int).tolist(),
+            "observable_true": true_obs.astype(int).tolist(),
+            "onnx_notice": onnx_notice,
+            "posterior_drift_fp32_vs_int8": posterior_drift,
+            "decoders": results,
+        }
+
+    @api.post("/api/export/bundle")
+    def export_publication_bundle(req: ExportBundleRequest) -> dict[str, Any]:
+        """Generate Journal-Light reproducible export bundle (CSV, JSON manifest, LaTeX, Python)."""
+        if req.run_ids:
+            runs = [store.get_run(rid) for rid in req.run_ids]
+        else:
+            runs = store.list_runs(suite_id=req.suite_id)
+
+        g2 = run_gate_g2(runs)
+        csv_buf = io.StringIO()
+        writer = csv.writer(csv_buf)
+        writer.writerow(
+            [
+                "run_id",
+                "code",
+                "decoder",
+                "precision",
+                "basis",
+                "p",
+                "shots",
+                "failures",
+                "ler",
+                "ci_low",
+                "ci_high",
+                "is_upper_bound",
+                "upper_bound",
+                "p99_us",
+                "circuit_hash",
+            ]
+        )
+        for r in runs:
+            code_lbl = r.code_config.preset or f"{r.code_config.family}_d{r.code_config.distance}"
+            writer.writerow(
+                [
+                    r.run_id,
+                    code_lbl,
+                    r.decoder_config.name,
+                    r.decoder_config.params.get("precision", "classical"),
+                    r.basis,
+                    r.noise_config.p,
+                    r.num_shots,
+                    r.num_logical_errors,
+                    r.logical_error_rate,
+                    r.ci_low,
+                    r.ci_high,
+                    r.is_upper_bound,
+                    r.upper_bound or "",
+                    round(r.latency.p99_us, 2),
+                    r.circuit_hash,
+                ]
+            )
+
+        regen_script = (
+            '"""Standalone Journal-Light figure regeneration script (exported by DecoderLab)."""\n'
+            "import csv, io\nimport matplotlib.pyplot as plt\n\n"
+            f"TITLE = {req.title!r}\n"
+            f"CSV_DATA = {csv_buf.getvalue()!r}\n\n"
+            "rows = list(csv.DictReader(io.StringIO(CSV_DATA)))\n"
+            "fig, ax = plt.subplots(figsize=(6.5, 4.2), facecolor='white')\n"
+            "by_series = {}\n"
+            "for r in rows:\n"
+            "    key = f\"{r['code']} · {r['decoder']} ({r['precision']})\"\n"
+            "    by_series.setdefault(key, []).append(r)\n"
+            "for label, pts in by_series.items():\n"
+            "    pts.sort(key=lambda x: float(x['p']))\n"
+            "    xs = [float(x['p']) for x in pts]\n"
+            "    ys = [\n"
+            "        float(x['upper_bound']) if x['is_upper_bound']=='True' else float(x['ler'])\n"
+            "        for x in pts\n"
+            "    ]\n"
+            "    ax.plot(xs, ys, marker='o', label=label)\n"
+            "ax.set_yscale('log')\n"
+            "ax.set_xlabel('Physical error rate p')\n"
+            "ax.set_ylabel('Block logical failure probability')\n"
+            "ax.set_title(TITLE)\n"
+            "ax.grid(True, which='both', alpha=0.25)\n"
+            "ax.legend(fontsize=8)\n"
+            "fig.tight_layout()\n"
+            "fig.savefig('decoderlab_figure.pdf')\n"
+            "print('Saved decoderlab_figure.pdf')\n"
+        )
+
+        return {
+            "title": req.title,
+            "gate_g2": g2.model_dump(),
+            "csv": csv_buf.getvalue(),
+            "manifest": {
+                "generator": f"decoderlab=={__version__}",
+                "run_count": len(runs),
+                "run_ids": [r.run_id for r in runs],
+                "git_shas": sorted({r.git_sha for r in runs}),
+                "circuit_hashes": sorted({r.circuit_hash for r in runs}),
+            },
+            "python_script": regen_script,
+        }
+
+    @api.get("/api/agent/traces")
+    def list_agent_traces(suite_id: str | None = Query(default=None)) -> dict[str, Any]:
+        return {"traces": store.list_agent_traces(suite_id=suite_id)}
+
+    @api.post("/api/agent/diagnose")
+    def run_agent_diagnose(req: DiagnoseRequest) -> dict[str, Any]:
+        """Run a stateless, citation-verified DiagnosisAgent trace (deterministic or BYOK)."""
+        report = agent.run_diagnosis(
+            suite_id=req.suite_id,
+            code_preset=req.code_preset,
+            qpu_deadline_us=req.qpu_deadline_us,
+            goal=req.goal,
+            provider=req.provider,
+            api_key=req.api_key,
+            counterfactual_shots=req.counterfactual_shots,
+        )
+        payload = report.model_dump(mode="json")
+        if req.persist_trace:
+            store.save_agent_trace(
+                report.trace_id, report.suite_id, report.created_at.isoformat(), payload
+            )
+        return payload
+
+    # Optionally serve built React static bundle for single-container deployment
+    if static_dir is not None and Path(static_dir).exists():
+        api.mount("/", StaticFiles(directory=str(static_dir), html=True), name="web")
+
+    return api
