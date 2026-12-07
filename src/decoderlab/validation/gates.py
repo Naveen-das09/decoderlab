@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -128,3 +128,62 @@ def run_gate_g3(failures: int, shots: int, confidence: float = 0.95) -> dict[str
         "upper_bound": ub,
         "gate": gate,
     }
+
+
+def run_gate_g5_equivariance(
+    model: Any,
+    code: CodeInstance,
+    basis: Literal["X", "Z"] = "Z",
+    num_samples: int = 8,
+    atol: float = 1e-4,
+) -> GateResult:
+    """G5: Verify exact automorphism equivariance ||f(g.(s, l)) - g.f(s, l)||_inf < atol."""
+    import torch
+
+    if not code.automorphism_generators:
+        return GateResult(
+            gate="G5",
+            passed=True,
+            detail=f"PASS (trivial): code '{code.name}' has no non-trivial automorphism generators",
+            metrics={"max_abs_err": 0.0, "num_generators": 0},
+        )
+
+    rng = np.random.default_rng(1234)
+    h_mat = code.hz if basis == "Z" else code.hx
+    m_checks = int(h_mat.shape[0])
+    syn = torch.from_numpy(rng.integers(0, 2, size=(num_samples, m_checks)).astype(np.float32))
+    llrs = torch.from_numpy(rng.uniform(0.5, 5.0, size=(num_samples, code.n)).astype(np.float32))
+
+    check_key = "z_check_perm" if basis == "Z" else "x_check_perm"
+    model.eval()
+    max_err = 0.0
+    with torch.no_grad():
+        base_out = model(syn, llrs)
+        for gen in code.automorphism_generators:
+            v_perm = torch.tensor(gen["data_perm"], dtype=torch.long)
+            c_perm = torch.tensor(gen[check_key], dtype=torch.long)
+            perm_out = model(syn[:, c_perm], llrs[:, v_perm])
+            expected = base_out[:, v_perm]
+            err = float(torch.max(torch.abs(perm_out - expected)).item())
+            max_err = max(max_err, err)
+
+    passed = max_err < atol
+    detail = (
+        f"PASS: exact equivariance verified across {len(code.automorphism_generators)} "
+        f"automorphism generator(s) (max_abs_err={max_err:.2e} < {atol:.0e})"
+        if passed
+        else (
+            f"FAIL: equivariance violated (max_abs_err={max_err:.2e} >= {atol:.0e}) "
+            f"across {len(code.automorphism_generators)} generator(s)"
+        )
+    )
+    return GateResult(
+        gate="G5",
+        passed=passed,
+        detail=detail,
+        metrics={
+            "max_abs_err": max_err,
+            "atol": atol,
+            "num_generators": len(code.automorphism_generators),
+        },
+    )

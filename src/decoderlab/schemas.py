@@ -117,3 +117,87 @@ class RunRecord(BaseModel):
     bp_convergence_rate: float | None = Field(default=None, ge=0.0, le=1.0)
     gate_results: list[GateResult] = Field(default_factory=list)
     validated: bool = False
+
+
+PrecisionMode = Literal["fp32", "fp16", "int8_ptq", "int8_qat"]
+RuntimeBackend = Literal[
+    "pytorch_cpu_fp32",
+    "onnx_cpu_fp32",
+    "onnx_cpu_int8_ptq",
+    "onnx_cpu_int8_qat",
+    "pytorch_cuda_fp16",
+    "torch_compile_fp16",
+    "onnx_cuda_fp16",
+    "triton_fp16_cudagraph",
+    "tensorrt_int8",
+    "classical_cpu",
+]
+
+QPU_CYCLE_DEADLINES_US: dict[str, float] = {
+    "superconducting": 1.0,
+    "trapped_ion": 100.0,
+    "neutral_atom": 1000.0,
+}
+
+
+class ModelManifest(BaseModel):
+    """Metadata and provenance manifest for an exported neural decoder checkpoint."""
+
+    model_id: str
+    arch: Literal["equivariant_mpnn", "standard_mpnn"]
+    code_config: CodeConfig
+    basis: Literal["X", "Z"] = "Z"
+    source_code_preset: str | None = None
+    precision: PrecisionMode
+    hidden_dim: int = Field(ge=4)
+    num_iters: int = Field(ge=1)
+    num_orbits: int = Field(ge=1)
+    num_params: int = Field(ge=1)
+    file_size_kb: float = Field(ge=0.0)
+    onnx_path: str
+    gate_g5: GateResult | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class LatencyProfileRecord(BaseModel):
+    """Measured batch-size-1 or batched latency profile with QPU backlog ratios."""
+
+    profile_id: str = Field(default_factory=lambda: uuid4().hex[:12])
+    suite_id: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    code_config: CodeConfig
+    decoder_name: str
+    precision: PrecisionMode | Literal["classical"]
+    runtime: RuntimeBackend
+    hardware_spec: str
+    batch_size: int = Field(ge=1)
+    rounds: int = Field(default=1, ge=1)
+    warmup_iters: int = Field(default=20, ge=0)
+    measure_iters: int = Field(default=200, ge=1)
+    latency: LatencySummary
+    throughput_shots_per_sec: float = Field(ge=0.0)
+    model_size_kb: float = Field(default=0.0, ge=0.0)
+    backlog_ratios: dict[str, float] = Field(default_factory=dict)
+
+
+class QuantFlipRecord(BaseModel):
+    """Paired FP32 vs. INT8 quantization impact and shot-level flip diagnostics."""
+
+    flip_id: str = Field(default_factory=lambda: uuid4().hex[:12])
+    suite_id: str
+    code_config: CodeConfig
+    noise_config: NoiseConfig
+    basis: Literal["X", "Z"] = "Z"
+    fp32_model_id: str
+    quant_model_id: str
+    quant_mode: Literal["int8_ptq", "int8_qat"]
+    num_shots: int = Field(ge=1)
+    fp32_ler: float = Field(ge=0.0, le=1.0)
+    quant_ler: float = Field(ge=0.0, le=1.0)
+    delta_ler: float
+    compression_ratio: float = Field(gt=0.0)
+    fp32_pass_quant_fail: int = Field(ge=0)
+    fp32_fail_quant_pass: int = Field(ge=0)
+    mean_posterior_drift: float = Field(ge=0.0)
+    max_posterior_drift: float = Field(ge=0.0)
+    sample_flip_shots: list[dict[str, Any]] = Field(default_factory=list)
