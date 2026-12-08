@@ -1,0 +1,1258 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DecoderLab Documentation — Algebraic QEC, Neural Decoders &amp; Low-Latency Inference</title>
+    <link rel="icon" type="image/png" href="assets/decoderlab-mark.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #09101d;
+        --surface: #101b2c;
+        --surface-2: #16253c;
+        --border: #22354f;
+        --border-strong: #324c70;
+        --text: #edf4fc;
+        --muted: #8ea3c1;
+        --primary: #6ea8ff;
+        --accent: #2ce5b5;
+        --violet: #a78bfa;
+        --warn: #f6be72;
+        --rose: #ff6e8a;
+        --code-bg: #070d18;
+      }
+
+      .light {
+        --bg: #f6f8fc;
+        --surface: #ffffff;
+        --surface-2: #eef2f8;
+        --border: #d6e0ed;
+        --border-strong: #b4c4d9;
+        --text: #0d1726;
+        --muted: #4b5f7a;
+        --primary: #2563eb;
+        --accent: #0d9488;
+        --violet: #7c3aed;
+        --warn: #b45309;
+        --rose: #dc264c;
+        --code-bg: #0f172a;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg);
+        background-image:
+          radial-gradient(60% 35% at 15% 0%, rgba(110, 168, 255, 0.08), transparent 60%),
+          radial-gradient(45% 30% at 88% 0%, rgba(44, 229, 181, 0.06), transparent 55%);
+        background-attachment: fixed;
+        color: var(--text);
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: var(--primary);
+        text-decoration: none;
+      }
+
+      a:hover {
+        text-decoration: underline;
+      }
+
+      code,
+      pre {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      /* Top Navigation Bar */
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        height: 58px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 24px;
+        background: rgba(16, 27, 44, 0.86);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .light .topbar {
+        background: rgba(255, 255, 255, 0.88);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 16px;
+        color: var(--text);
+        text-decoration: none;
+      }
+
+      .brand:hover {
+        text-decoration: none;
+      }
+
+      .brand img {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        border: 1px solid rgba(110, 168, 255, 0.35);
+        box-shadow: 0 0 14px -3px rgba(44, 229, 181, 0.45);
+      }
+
+      .brand .mint {
+        color: var(--accent);
+      }
+
+      .version-pill {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: rgba(44, 229, 181, 0.14);
+        border: 1px solid rgba(44, 229, 181, 0.35);
+        color: var(--accent);
+      }
+
+      .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 13px;
+      }
+
+      .pill-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: 7px;
+        border: 1px solid var(--border);
+        background: var(--surface-2);
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: border-color 140ms ease, transform 100ms ease;
+      }
+
+      .pill-btn:hover {
+        border-color: var(--primary);
+        text-decoration: none;
+      }
+
+      .pill-btn:active {
+        transform: scale(0.98);
+      }
+
+      .pill-btn.primary {
+        background: linear-gradient(180deg, #3ef0c2 0%, #22cfa2 100%);
+        color: #061414;
+        border-color: rgba(154, 255, 228, 0.5);
+        font-weight: 700;
+      }
+
+      /* Page Layout */
+      .layout {
+        max-width: 1320px;
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: 260px minmax(0, 1fr);
+        gap: 32px;
+        padding: 28px 24px 80px;
+      }
+
+      /* Left Sidebar */
+      .sidebar {
+        position: sticky;
+        top: 82px;
+        align-self: start;
+        max-height: calc(100vh - 100px);
+        overflow-y: auto;
+        padding-right: 12px;
+      }
+
+      .nav-group {
+        margin-bottom: 20px;
+      }
+
+      .nav-group-title {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+        padding: 0 10px 6px;
+      }
+
+      .nav-link {
+        display: block;
+        padding: 6px 10px;
+        border-radius: 6px;
+        font-size: 13px;
+        color: var(--muted);
+        border-left: 2px solid transparent;
+        transition: all 130ms ease;
+      }
+
+      .nav-link:hover {
+        color: var(--text);
+        background: var(--surface);
+        text-decoration: none;
+      }
+
+      .nav-link.active {
+        color: var(--text);
+        background: rgba(110, 168, 255, 0.12);
+        border-left-color: var(--accent);
+        font-weight: 600;
+      }
+
+      /* Main Content */
+      .content {
+        min-width: 0;
+      }
+
+      .hero {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 32px;
+        margin-bottom: 32px;
+        box-shadow: 0 12px 32px -12px rgba(2, 6, 16, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      }
+
+      .hero-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 20px;
+      }
+
+      .hero-mark {
+        width: 72px;
+        height: 72px;
+        border-radius: 16px;
+        border: 1px solid rgba(110, 168, 255, 0.35);
+        box-shadow: 0 0 28px -6px rgba(44, 229, 181, 0.45);
+      }
+
+      .hero h1 {
+        margin: 0 0 6px;
+        font-size: 30px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+
+      .hero p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 15px;
+        max-width: 760px;
+      }
+
+      .install-bar {
+        margin-top: 22px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: var(--code-bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px 16px;
+      }
+
+      .install-bar code {
+        color: #2ce5b5;
+        font-size: 13.5px;
+      }
+
+      section {
+        margin-bottom: 44px;
+        scroll-margin-top: 78px;
+      }
+
+      h2 {
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+        margin: 0 0 12px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      h3 {
+        font-size: 15px;
+        font-weight: 600;
+        margin: 22px 0 8px;
+        color: var(--primary);
+      }
+
+      p {
+        margin: 0 0 12px;
+        color: var(--text);
+        font-size: 14.5px;
+      }
+
+      p.lead {
+        color: var(--muted);
+      }
+
+      p code,
+      li code,
+      td code {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        padding: 1px 6px;
+        border-radius: 5px;
+        font-size: 12.5px;
+        color: var(--accent);
+      }
+
+      /* Code Blocks with Copy Button */
+      .code-wrap {
+        position: relative;
+        margin: 14px 0 18px;
+        border-radius: 10px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        background: var(--code-bg);
+      }
+
+      .code-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 7px 12px;
+        background: rgba(255, 255, 255, 0.03);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        font-family: "JetBrains Mono", monospace;
+        font-size: 11px;
+        color: #8ea3c1;
+      }
+
+      .copy-btn {
+        border: 1px solid #2b3f5e;
+        background: #101b2c;
+        color: #cbd5e1;
+        border-radius: 5px;
+        padding: 3px 9px;
+        font-size: 11px;
+        font-family: "Inter", sans-serif;
+        cursor: pointer;
+      }
+
+      .copy-btn:hover {
+        border-color: #2ce5b5;
+        color: #2ce5b5;
+      }
+
+      pre {
+        margin: 0;
+        padding: 14px 16px;
+        overflow-x: auto;
+        font-size: 12.5px;
+        line-height: 1.6;
+        color: #e6f0fb;
+      }
+
+      /* Cards & Grids */
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        margin: 16px 0;
+      }
+
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+        margin: 16px 0;
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 18px;
+        box-shadow: 0 6px 22px -10px rgba(2, 6, 16, 0.45);
+      }
+
+      .card-title {
+        font-size: 14px;
+        font-weight: 700;
+        margin-bottom: 6px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .badge {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 5px;
+        background: rgba(110, 168, 255, 0.16);
+        color: var(--primary);
+      }
+
+      .badge.mint {
+        background: rgba(44, 229, 181, 0.15);
+        color: var(--accent);
+      }
+
+      .badge.warn {
+        background: rgba(246, 190, 114, 0.16);
+        color: var(--warn);
+      }
+
+      .shot-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+
+      .shot-card img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .shot-body {
+        padding: 14px 16px;
+      }
+
+      .shot-body p {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      /* Tables */
+      .table-wrap {
+        overflow-x: auto;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        margin: 14px 0 18px;
+        background: var(--surface);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+
+      th,
+      td {
+        text-align: left;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      th {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+        background: var(--surface-2);
+      }
+
+      tr:last-child td {
+        border-bottom: none;
+      }
+
+      .callout {
+        border-radius: 10px;
+        padding: 14px 16px;
+        margin: 16px 0;
+        font-size: 13.5px;
+        border: 1px solid rgba(44, 229, 181, 0.35);
+        background: rgba(44, 229, 181, 0.08);
+      }
+
+      .callout strong {
+        color: var(--accent);
+      }
+
+      /* Interactive Install Tabs */
+      .tabs {
+        display: inline-flex;
+        gap: 4px;
+        padding: 4px;
+        border-radius: 8px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        margin-bottom: 12px;
+      }
+
+      .tab-btn {
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        padding: 6px 12px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .tab-btn.active {
+        background: var(--primary);
+        color: #08101d;
+      }
+
+      .tab-panel {
+        display: none;
+      }
+
+      .tab-panel.active {
+        display: block;
+      }
+
+      footer {
+        margin-top: 48px;
+        padding-top: 20px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+
+      @media (max-width: 960px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        .sidebar {
+          position: static;
+          max-height: none;
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+          padding: 0 0 12px;
+          border-bottom: 1px solid var(--border);
+        }
+        .grid-2,
+        .grid-3 {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#overview">
+        <img src="assets/decoderlab-mark.png" alt="DecoderLab emblem" />
+        <span>Decoder<span class="mint">Lab</span> Docs</span>
+        <span class="version-pill">v0.1.0</span>
+      </a>
+      <div class="topbar-actions">
+        <a class="pill-btn" href="https://pypi.org/project/decoderlab/" target="_blank" rel="noreferrer">PyPI</a>
+        <a class="pill-btn" href="https://github.com/Naveen-das09/decoderlab" target="_blank" rel="noreferrer">GitHub</a>
+        <a class="pill-btn primary" href="#quickstart">Quickstart</a>
+        <button id="themeToggle" class="pill-btn" type="button" title="Toggle dark/light theme">Theme</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="nav-group">
+          <div class="nav-group-title">Getting Started</div>
+          <a class="nav-link active" href="#overview">Overview</a>
+          <a class="nav-link" href="#quickstart">Installation &amp; Quickstart</a>
+          <a class="nav-link" href="#workbench">4-Stage Web Workbench</a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-title">Core Research Workflow</div>
+          <a class="nav-link" href="#codes">Algebraic &amp; Raw CSS Codes</a>
+          <a class="nav-link" href="#benchmarks">Noise, Adaptive Sweeps &amp; Gates</a>
+          <a class="nav-link" href="#neural">Equivariant MPNN, Losses &amp; INT8</a>
+          <a class="nav-link" href="#latency">Latency, QPU Clocks &amp; BYO-HPC</a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-title">Interfaces &amp; Extensibility</div>
+          <a class="nav-link" href="#sdk">Python SDK &amp; Custom Plugins</a>
+          <a class="nav-link" href="#cli">CLI Reference</a>
+          <a class="nav-link" href="#mcp">Native MCP Server &amp; Agent</a>
+          <a class="nav-link" href="#bundles">Reproducible ZIP Bundles</a>
+        </div>
+      </aside>
+
+      <main class="content">
+        <!-- Hero -->
+        <div id="overview" class="hero">
+          <div class="hero-top">
+            <img class="hero-mark" src="assets/decoderlab-mark.png" alt="DecoderLab Logo" />
+            <div>
+              <h1>Decoder<span style="color: var(--accent)">Lab</span> Documentation</h1>
+              <p>
+                Open-source platform for algebraic quantum error-correcting codes, symmetry-equivariant
+                neural decoders, static INT8 &amp; GPU latency profiling, reproducible experiment bundles,
+                and a 4-stage interactive workbench.
+              </p>
+            </div>
+          </div>
+
+          <div class="install-bar">
+            <code>pip install "decoderlab[serve]" &amp;&amp; decoderlab serve</code>
+            <button class="copy-btn" data-copy='pip install "decoderlab[serve]" && decoderlab serve'>Copy</button>
+          </div>
+        </div>
+
+        <!-- Quickstart -->
+        <section id="quickstart">
+          <h2>Installation &amp; Quickstart</h2>
+          <p class="lead">
+            Requires Python 3.11+. Choose the installation profile that fits your workflow — the
+            production serving stack is strictly PyTorch-free.
+          </p>
+
+          <div class="tabs" role="tablist">
+            <button class="tab-btn active" data-tab="install-serve">Web Workbench + Live ONNX</button>
+            <button class="tab-btn" data-tab="install-core">Core SDK &amp; CLI</button>
+            <button class="tab-btn" data-tab="install-train">Neural Training (PyTorch)</button>
+            <button class="tab-btn" data-tab="install-src">From Source (uv)</button>
+          </div>
+
+          <div id="install-serve" class="tab-panel active">
+            <div class="code-wrap">
+              <div class="code-head">
+                <span>bash — turnkey dashboard (bundles 4-stage UI + verified seed catalog + 12 ONNX models)</span>
+                <button class="copy-btn" data-copy='pip install "decoderlab[serve]"
+decoderlab serve'>Copy</button>
+              </div>
+              <pre>pip install "decoderlab[serve]"
+decoderlab serve
+# Open http://127.0.0.1:8000 (OpenAPI docs at http://127.0.0.1:8000/docs)</pre>
+            </div>
+          </div>
+
+          <div id="install-core" class="tab-panel">
+            <div class="code-wrap">
+              <div class="code-head">
+                <span>bash — lightweight core engine (codes, Stim noise, MWPM, BP+OSD, BP+LSD, ZIP bundles)</span>
+                <button class="copy-btn" data-copy="pip install decoderlab
+decoderlab code inspect --code bb72">Copy</button>
+              </div>
+              <pre>pip install decoderlab
+decoderlab code inspect --code bb72</pre>
+            </div>
+          </div>
+
+          <div id="install-train" class="tab-panel">
+            <div class="code-wrap">
+              <div class="code-head">
+                <span>bash — offline PyTorch FP32/INT8-QAT training + ONNX export (add [gpu] on NVIDIA Linux for Triton)</span>
+                <button class="copy-btn" data-copy='pip install "decoderlab[train,serve]"
+decoderlab train --code bb18 --loss degeneracy_aware --qat'>Copy</button>
+              </div>
+              <pre>pip install "decoderlab[train,serve]"
+decoderlab train --code bb18 --loss degeneracy_aware --qat</pre>
+            </div>
+          </div>
+
+          <div id="install-src" class="tab-panel">
+            <div class="code-wrap">
+              <div class="code-head">
+                <span>bash — clone and run with uv</span>
+                <button class="copy-btn" data-copy="git clone https://github.com/Naveen-das09/decoderlab.git
+cd decoderlab
+uv sync --extra dev --extra serve --extra train
+uv run decoderlab serve">Copy</button>
+              </div>
+              <pre>git clone https://github.com/Naveen-das09/decoderlab.git
+cd decoderlab
+uv sync --extra dev --extra serve --extra train
+uv run decoderlab serve</pre>
+            </div>
+          </div>
+
+          <div class="callout">
+            <strong>Auto-provisioned seed bundle:</strong> When installed from PyPI, the first run of
+            <code>decoderlab serve</code> copies the verified <code>v1_seed</code> catalog (70 runs,
+            12 FP32/INT8-PTQ/INT8-QAT ONNX checkpoints, 31 latency profiles, 6 quantization-flip
+            diagnostics, and 2 citation-verified traces) into a writable
+            <code>~/.decoderlab/v1_seed/</code> folder so you can immediately run live experiments and
+            save custom codes.
+          </div>
+        </section>
+
+        <!-- 4-Stage Workbench -->
+        <section id="workbench">
+          <h2>4-Stage Interactive Web Workbench</h2>
+          <p class="lead">
+            The web workbench organizes the end-to-end QEC research loop into four sequential stages
+            (keyboard shortcuts <code>1</code>–<code>4</code> and <code>⌘K</code> quick jump).
+          </p>
+
+          <div class="grid-2">
+            <div class="shot-card">
+              <img src="assets/01-code-studio.png" alt="01 Code Studio" />
+              <div class="shot-body">
+                <div class="card-title"><span class="badge">01</span> Code Studio</div>
+                <p>
+                  Inspect built-in presets or click <strong>+ Build Custom Code</strong> to define
+                  Bivariate Bicycle polynomials, HGP seed matrices, or raw binary CSS
+                  <code>(H_X, H_Z)</code>. Verify Gate G0, inspect symmetry orbits, save to your lab
+                  catalog, and hand off straight to benchmarking or live debugging.
+                </p>
+              </div>
+            </div>
+
+            <div class="shot-card">
+              <img src="assets/02-experiments-pub.png" alt="02 Experiments and Publication" />
+              <div class="shot-body">
+                <div class="card-title"><span class="badge mint">02</span> Experiments &amp; Pub</div>
+                <p>
+                  Click <strong>+ New Experiment</strong> to run live CPU Monte Carlo sweeps across
+                  Depolarizing, Z-Biased, Erasure, or Crosstalk noise on any built-in or saved custom
+                  code. Click any point for Wilson 95% CIs, then open the <strong>Publication &amp;
+                  Export Kit</strong> for white-theme SVGs, copyable LaTeX tables, Python scripts, and
+                  SHA-256 ZIP bundles.
+                </p>
+              </div>
+            </div>
+
+            <div class="shot-card">
+              <img src="assets/03-hardware-quant.png" alt="03 Hardware and Quantization" />
+              <div class="shot-body">
+                <div class="card-title"><span class="badge warn">03</span> Hardware &amp; Quant</div>
+                <p>
+                  Compare batch-1 and batch-64 <code>p99</code> latency Pareto frontiers against
+                  Superconducting (1 µs), Trapped-Ion (100 µs), and Neutral-Atom (1 ms) cycle clocks.
+                  Audit paired FP32 → INT8-PTQ/QAT flip diagnostics and copy pre-filled CLI / Slurm
+                  commands to train on your own GPU or HPC cluster.
+                </p>
+              </div>
+            </div>
+
+            <div class="shot-card">
+              <img src="assets/04-debugger-agent.png" alt="04 Debugger and Agent" />
+              <div class="shot-body">
+                <div class="card-title"><span class="badge">04</span> Debugger &amp; Agent</div>
+                <p>
+                  Click qubits on the Tanner graph to inject X errors or erasures and compare FP32
+                  ONNX, INT8-PTQ, INT8-QAT, Equiv+OSD, BP+OSD, and BP+LSD live on CPU. Run the
+                  stateless Deployment-Budget Diagnosis Agent (zero-key deterministic or BYOK) with
+                  automatic citation verification and shot-level replay.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Codes -->
+        <section id="codes">
+          <h2>Algebraic &amp; Raw CSS Codes</h2>
+          <p>
+            Every code built in DecoderLab passes <strong>Gate G0</strong>: exact binary validation,
+            CSS commutation <code>H_X · H_Zᵀ = 0 (mod 2)</code>, non-zero logical rank
+            <code>k ≥ 1</code>, canonical symplectic logical pairs <code>L_X · L_Zᵀ = I_k</code>, and
+            structured Tanner edge orbit assignment.
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Preset / Family</th>
+                  <th>Parameters <code>[[n, k, d]]</code></th>
+                  <th>Symmetry Orbits</th>
+                  <th>Supported Decoders</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>surface_d3</code> / <code>d5</code> / <code>d7</code></td>
+                  <td><code>[[9,1,3]]</code> / <code>[[25,1,5]]</code> / <code>[[49,1,7]]</code></td>
+                  <td>4 lattice orientations</td>
+                  <td><code>mwpm</code>, <code>bposd</code>, <code>bplsd</code>, <code>equivariant_mpnn</code></td>
+                </tr>
+                <tr>
+                  <td><code>hgp25</code> / <code>hgp58</code></td>
+                  <td><code>[[25,1,4]]</code> / <code>[[58,16,3]]</code></td>
+                  <td>Product-block edge orbits</td>
+                  <td><code>bposd</code>, <code>bplsd</code>, <code>equivariant_mpnn</code></td>
+                </tr>
+                <tr>
+                  <td><code>bb18</code> / <code>bb72</code></td>
+                  <td><code>[[18,4,4]]</code> / <code>[[72,12,6]]</code></td>
+                  <td>6 abelian translation orbits</td>
+                  <td><code>bposd</code>, <code>bplsd</code>, <code>equivariant_mpnn</code> (zero-shot transfer)</td>
+                </tr>
+                <tr>
+                  <td><code>family="css"</code> (Raw CSS)</td>
+                  <td>Any valid <code>(H_X, H_Z)</code></td>
+                  <td>Structural <code>(check_wt, qubit_deg)</code></td>
+                  <td><code>bposd</code>, <code>bplsd</code>, <code>equivariant_mpnn</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Registering a Custom Raw CSS Code (e.g., Steane [[7,1,3]])</h3>
+          <div class="code-wrap">
+            <div class="code-head">
+              <span>python — construct, verify Gate G0, and persist in SQLite</span>
+              <button class="copy-btn" data-copy='import decoderlab as dl
+
+H = [
+    [1, 0, 1, 0, 1, 0, 1],
+    [0, 1, 1, 0, 0, 1, 1],
+    [0, 0, 0, 1, 1, 1, 1],
+]
+cfg = dl.CodeConfig(family="css", params={"hx": H, "hz": H, "name": "steane7", "d_nominal": 3})
+code = dl.build_code(cfg)
+print(dl.run_gate_g0(code).detail)  # PASS: H_X H_Z^T = 0, k=1'>Copy</button>
+            </div>
+            <pre>import decoderlab as dl
+
+H = [
+    [1, 0, 1, 0, 1, 0, 1],
+    [0, 1, 1, 0, 0, 1, 1],
+    [0, 0, 0, 1, 1, 1, 1],
+]
+cfg = dl.CodeConfig(family="css", params={"hx": H, "hz": H, "name": "steane7", "d_nominal": 3})
+code = dl.build_code(cfg)
+print(dl.run_gate_g0(code).detail)  # PASS: H_X H_Z^T = 0, k=1</pre>
+          </div>
+        </section>
+
+        <!-- Benchmarks & Gates -->
+        <section id="benchmarks">
+          <h2>Noise Channels, Adaptive Sweeps &amp; Validation Gates</h2>
+          <p>
+            DecoderLab builds Stim circuits across four parameterized physical noise models
+            (<code>depolarizing</code>, dual-basis <code>z_biased</code> with asymmetry <code>η</code>,
+            Stim <code>HERALDED_ERASE</code> erasure, and correlated <code>crosstalk</code>) and enforces
+            six deterministic scientific validation gates (<code>G0–G5</code>).
+          </p>
+
+          <div class="grid-3">
+            <div class="card">
+              <div class="card-title"><span class="badge">G0–G1</span> Algebra &amp; Noiseless</div>
+              <p style="font-size: 13px; color: var(--muted); margin: 0">
+                Verifies CSS commutation, canonical symplectic logicals, and zero detector/observable
+                triggers at <code>p = 0</code> before sampling begins.
+              </p>
+            </div>
+            <div class="card">
+              <div class="card-title"><span class="badge mint">G2–G3</span> Protocol &amp; Wilson CI</div>
+              <p style="font-size: 13px; color: var(--muted); margin: 0">
+                Checks SHA-256 circuit/DEM hashes, matched basis/rounds, exact Wilson 95% CIs,
+                zero-failure 95% upper bounds, and <code>syndrome_consistency_rate</code>.
+              </p>
+            </div>
+            <div class="card">
+              <div class="card-title"><span class="badge warn">G4–G5</span> Repro &amp; Symmetry</div>
+              <p style="font-size: 13px; color: var(--muted); margin: 0">
+                Verifies SHA-256 reproducible exports, exact automorphism equivariance
+                <code>‖f(g·x) - g·f(x)‖∞ &lt; 1e-4</code>, and Triton FP16 numerical parity.
+              </p>
+            </div>
+          </div>
+
+          <h3>Adaptive Monte Carlo Sweep (Tight Low-p Confidence Intervals)</h3>
+          <div class="code-wrap">
+            <div class="code-head">
+              <span>python — automatically draws extra deterministic batches until target_failures is reached</span>
+              <button class="copy-btn" data-copy='import decoderlab as dl
+
+store = dl.RunStore("my_experiments.db")
+recipe = dl.ExperimentRecipe(
+    suite_id="bb18_z_bias",
+    code=dl.CodeConfig(family="bb", preset="bb18"),
+    noise_sweep=[
+        dl.NoiseConfig(noise_type="z_biased", p=0.01, eta=10.0),
+        dl.NoiseConfig(noise_type="z_biased", p=0.03, eta=10.0),
+    ],
+    decoders=[
+        dl.DecoderConfig(name="bposd", params={"max_iter": 30, "osd_order": 0}),
+        dl.DecoderConfig(name="bplsd", params={"max_iter": 30, "lsd_order": 0}),
+    ],
+    shots_per_point=500,
+    target_failures=20,   # Adaptive stopping for tight Wilson CIs
+    max_shots=3000,
+)
+runs = dl.run_experiment_recipe(recipe, store)'>Copy</button>
+            </div>
+            <pre>import decoderlab as dl
+
+store = dl.RunStore("my_experiments.db")
+recipe = dl.ExperimentRecipe(
+    suite_id="bb18_z_bias",
+    code=dl.CodeConfig(family="bb", preset="bb18"),
+    noise_sweep=[
+        dl.NoiseConfig(noise_type="z_biased", p=0.01, eta=10.0),
+        dl.NoiseConfig(noise_type="z_biased", p=0.03, eta=10.0),
+    ],
+    decoders=[
+        dl.DecoderConfig(name="bposd", params={"max_iter": 30, "osd_order": 0}),
+        dl.DecoderConfig(name="bplsd", params={"max_iter": 30, "lsd_order": 0}),
+    ],
+    shots_per_point=500,
+    target_failures=20,   # Adaptive stopping for tight Wilson CIs
+    max_shots=3000,
+)
+runs = dl.run_experiment_recipe(recipe, store)</pre>
+          </div>
+        </section>
+
+        <!-- Neural Decoders & Quantization -->
+        <section id="neural">
+          <h2>Equivariant MPNN, Degeneracy-Aware Losses &amp; Static INT8</h2>
+          <p>
+            <code>EquivariantMPNN</code> ties linear message-passing weights strictly per Tanner edge
+            symmetry orbit via dense MatMul projections <code>A_k @ (H @ W_k)</code>. This guarantees
+            exact automorphism equivariance (Gate G5), supports <strong>zero-shot weight transfer</strong>
+            across code sizes with identical orbit counts (e.g., <code>BB-18 → BB-72</code>), and
+            compiles cleanly to static ONNX Runtime INT8 <code>QLinearMatMul</code>.
+          </p>
+
+          <h3>Three Built-In QEC Training Objectives</h3>
+          <ul>
+            <li><code>--loss bce</code> — Conventional per-qubit binary cross-entropy.</li>
+            <li><code>--loss syndrome_bce</code> <em>(default)</em> — BCE + differentiable spin-product soft-XOR syndrome violation loss.</li>
+            <li><code>--loss degeneracy_aware</code> — Stabilizer-degeneracy-invariant logical coset loss combining soft-XOR syndrome and logical observable parity violations.</li>
+          </ul>
+
+          <div class="code-wrap">
+            <div class="code-head">
+              <span>bash — train FP32 + STE INT8-QAT, verify Gate G5, and export static ONNX checkpoints</span>
+              <button class="copy-btn" data-copy="decoderlab train \
+  --code bb18 \
+  --arch equivariant_mpnn \
+  --loss degeneracy_aware \
+  --hidden-dim 32 \
+  --num-iters 3 \
+  --epochs 8 \
+  --qat \
+  --out-dir models \
+  --db catalog.db">Copy</button>
+            </div>
+            <pre>decoderlab train \
+  --code bb18 \
+  --arch equivariant_mpnn \
+  --loss degeneracy_aware \
+  --hidden-dim 32 \
+  --num-iters 3 \
+  --epochs 8 \
+  --qat \
+  --out-dir models \
+  --db catalog.db</pre>
+          </div>
+
+          <p>
+            At inference time, pass <code>enforce_syndrome=True</code> to <code>ONNXNeuralDecoder</code>
+            (or use <code>equivariant_mpnn_osd</code>) to trigger OSD-0 fallback strictly on shots where
+            hard thresholding violates <code>H c = s (mod 2)</code>, achieving 100% syndrome consistency.
+          </p>
+        </section>
+
+        <!-- Latency & BYO-HPC -->
+        <section id="latency">
+          <h2>Latency Profiling, QPU Clocks &amp; Bring-Your-Own HPC</h2>
+          <p>
+            DecoderLab measures batch-size-1 and batched latencies with an explicit end-to-end phase
+            breakdown (<code>preprocess_mean_us</code>, <code>inference_mean_us</code>,
+            <code>postprocess_mean_us</code>, <code>total_p99_us</code>) and computes amortized backlog
+            ratios against Superconducting (1 µs), Trapped-Ion (100 µs), and Neutral-Atom (1 ms) cycle
+            clocks. For NVIDIA GPUs, <code>decoderlab.kernels.triton_mpnn</code> provides a fused FP16
+            Triton kernel with <code>torch.cuda.CUDAGraph</code> replay.
+          </p>
+
+          <div class="code-wrap">
+            <div class="code-head">
+              <span>bash — profile latencies &amp; generate credential-free Slurm scripts for any HPC cluster</span>
+              <button class="copy-btn" data-copy="decoderlab bench-latency --models-dir models --db catalog.db
+decoderlab hpc-emit --suite bb72_hpc --env uv --out-dir hpc_scripts
+# After running on your GPU/Slurm cluster, merge static outputs locally:
+decoderlab hpc-merge --input ./hpc_out --db catalog.db">Copy</button>
+            </div>
+            <pre>decoderlab bench-latency --models-dir models --db catalog.db
+decoderlab hpc-emit --suite bb72_hpc --env uv --out-dir hpc_scripts
+# After running on your GPU/Slurm cluster, merge static outputs locally:
+decoderlab hpc-merge --input ./hpc_out --db catalog.db</pre>
+          </div>
+        </section>
+
+        <!-- SDK & Plugins -->
+        <section id="sdk">
+          <h2>Python SDK &amp; Custom Plugins</h2>
+          <p>
+            Extend DecoderLab with your own quantum code family or custom classical/neural decoder
+            without editing core source files:
+          </p>
+
+          <div class="code-wrap">
+            <div class="code-head">
+              <span>python — plug in a custom decoder in 15 lines</span>
+              <button class="copy-btn" data-copy='import time, numpy as np, decoderlab as dl
+
+class MyCustomDecoder(dl.Decoder):
+    name = "my_decoder"
+    capabilities = dl.DecoderCapabilities(
+        supported_families=("surface", "hgp", "bb", "css"),
+        outputs_physical_correction=True,
+    )
+
+    def prepare(self, code, built_circuit):
+        self.l_mat = code.lz if built_circuit.basis == "Z" else code.lx
+        self.n = code.n
+
+    def decode_batch(self, syndromes, channel_llrs=None, erasure_masks=None):
+        shots = syndromes.shape[0]
+        t0 = time.perf_counter_ns()
+        corr = np.zeros((shots, self.n), dtype=np.uint8)
+        dt = (time.perf_counter_ns() - t0) / 1000.0 / max(1, shots)
+        obs = ((corr @ self.l_mat.T) % 2).astype(np.uint8)
+        return dl.DecodeResult(
+            observable_preds=obs,
+            corrections=corr,
+            latencies_us=np.full(shots, dt, dtype=np.float64),
+        )
+
+dl.register_decoder("my_decoder", lambda params: MyCustomDecoder())'>Copy</button>
+            </div>
+            <pre>import time, numpy as np, decoderlab as dl
+
+class MyCustomDecoder(dl.Decoder):
+    name = "my_decoder"
+    capabilities = dl.DecoderCapabilities(
+        supported_families=("surface", "hgp", "bb", "css"),
+        outputs_physical_correction=True,
+    )
+
+    def prepare(self, code, built_circuit):
+        self.l_mat = code.lz if built_circuit.basis == "Z" else code.lx
+        self.n = code.n
+
+    def decode_batch(self, syndromes, channel_llrs=None, erasure_masks=None):
+        shots = syndromes.shape[0]
+        t0 = time.perf_counter_ns()
+        corr = np.zeros((shots, self.n), dtype=np.uint8)
+        dt = (time.perf_counter_ns() - t0) / 1000.0 / max(1, shots)
+        obs = ((corr @ self.l_mat.T) % 2).astype(np.uint8)
+        return dl.DecodeResult(
+            observable_preds=obs,
+            corrections=corr,
+            latencies_us=np.full(shots, dt, dtype=np.float64),
+        )
+
+dl.register_decoder("my_decoder", lambda params: MyCustomDecoder())</pre>
+          </div>
+        </section>
+
+        <!-- CLI Reference -->
+        <section id="cli">
+          <h2>CLI Reference</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Command</th>
+                  <th>Purpose</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>decoderlab serve [--db PATH] [--port 8000]</code></td>
+                  <td>Launch the PyTorch-free FastAPI backend and 4-stage interactive web workbench.</td>
+                </tr>
+                <tr>
+                  <td><code>decoderlab code list / inspect / register</code></td>
+                  <td>List codes, inspect Gate G0 &amp; symmetry orbits, or register a custom BB/HGP/Raw CSS YAML.</td>
+                </tr>
+                <tr>
+                  <td><code>decoderlab run --config recipe.yaml --db catalog.db</code></td>
+                  <td>Execute a reproducible YAML benchmark recipe with Gates G0–G3 and shot reservoirs.</td>
+                </tr>
+                <tr>
+                  <td><code>decoderlab compare --db catalog.db --format latex</code></td>
+                  <td>Compare runs with Gate G2 checks in terminal table, JSON, or LaTeX format.</td>
+                </tr>
+                <tr>
+                  <td><code>decoderlab train --code bb18 --loss degeneracy_aware --qat</code></td>
+                  <td>Train FP32 &amp; STE INT8-QAT neural decoders, check Gate G5, export static ONNX.</td>
+                </tr>
+                <tr>
+                  <td><code>decoderlab bench-latency --models-dir models</code></td>
+                  <td>Profile batch-1/batch-64 latencies, phase breakdowns, and QPU backlog ratios.</td>
+                </tr>
+                <tr>
+                  <td><code>decoderlab hpc-emit / hpc-merge</code></td>
+                  <td>Generate portable Slurm scripts (<code>uv</code>/<code>conda</code>/<code>apptainer</code>) and merge results.</td>
+                </tr>
+                <tr>
+                  <td><code>decoderlab export-bundle --db catalog.db -o bundle.zip</code></td>
+                  <td>Export a self-contained reproducible ZIP archive with SHA-256 checksum manifest.</td>
+                </tr>
+                <tr>
+                  <td><code>decoderlab diagnose --code bb72 --budget-us 100</code></td>
+                  <td>Run the citation-verified Deployment-Budget Diagnosis Agent from the terminal.</td>
+                </tr>
+                <tr>
+                  <td><code>decoderlab mcp [--db catalog.db]</code></td>
+                  <td>Start the native 5-tool Model Context Protocol server over stdio.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- MCP Server -->
+        <section id="mcp">
+          <h2>Native MCP Server &amp; Citation-Verified Diagnosis Agent</h2>
+          <p>
+            Connect any MCP-compatible coding or research assistant (Claude Desktop, Cursor,
+            Antigravity) directly to your DecoderLab experiment catalog using the built-in
+            <code>decoderlab-mcp</code> stdio server. It exposes 5 typed tools:
+            <code>inspect_code_symmetry</code>, <code>list_runs</code>,
+            <code>compare_precision_and_latency</code>, <code>inspect_failed_shot</code>, and
+            <code>run_counterfactual_decode</code>.
+          </p>
+
+          <div class="code-wrap">
+            <div class="code-head">
+              <span>json — MCP client configuration</span>
+              <button class="copy-btn" data-copy='{
+  "mcpServers": {
+    "decoderlab": {
+      "command": "decoderlab-mcp",
+      "args": []
+    }
+  }
+}'>Copy</button>
+            </div>
+            <pre>{
+  "mcpServers": {
+    "decoderlab": {
+      "command": "decoderlab-mcp",
+      "args": []
+    }
+  }
+}</pre>
+          </div>
+        </section>
+
+        <!-- Reproducible Bundles -->
+        <section id="bundles">
+          <h2>Reproducible Experiment Bundles (<code>.zip</code>)</h2>
+          <p>
+            Export any experiment suite from <strong>02 Experiments &amp; Pub → Publication &amp;
+            Export Kit</strong> or via <code>decoderlab export-bundle</code> for paper supplementary
+            material or Zenodo archival. Every bundle includes:
+          </p>
+          <div class="code-wrap">
+            <div class="code-head">
+              <span>bundle structure (verified via SHA-256 checksums)</span>
+            </div>
+            <pre>decoderlab_bundle.zip
+├── catalog.db                  # Clean scoped SQLite experiment catalog
+├── artifacts/&lt;run_id&gt;/         # zstd Parquet failed &amp; sampled shot reservoirs
+├── models/*.onnx               # Exported static FP32 / INT8-PTQ / INT8-QAT checkpoints
+├── custom_codes.json           # Exact algebraic definitions of saved custom codes
+├── results.json                # Full run records, Wilson CIs, Gate G2 &amp; agent traces
+├── table.tex                   # Publication-ready LaTeX results table
+├── reproduce.py                # Standalone matplotlib script to regenerate LER plots
+├── README_BUNDLE.md            # Reproduction instructions
+└── bundle_manifest.json        # SHA-256 checksum for every file in the archive</pre>
+          </div>
+        </section>
+
+        <footer>
+          <span>DecoderLab v0.1.0 · Apache-2.0 License · Built by Naveen Das</span>
+          <span>
+            <a href="https://pypi.org/project/decoderlab/" target="_blank" rel="noreferrer">PyPI</a> ·
+            <a href="https://github.com/Naveen-das09/decoderlab" target="_blank" rel="noreferrer">GitHub</a> ·
+            <a href="https://github.com/Naveen-das09/decoderlab/issues" target="_blank" rel="noreferrer">Issues</a>
+          </span>
+        </footer>
+      </main>
+    </div>
+
+    <script>
+      // Theme toggle
+      const toggle = document.getElementById("themeToggle");
+      toggle.addEventListener("click", () => {
+        document.documentElement.classList.toggle("light");
+      });
+
+      // Install tabs
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+          document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+          btn.classList.add("active");
+          const target = document.getElementById(btn.dataset.tab);
+          if (target) target.classList.add("active");
+        });
+      });
+
+      // Copy buttons
+      document.querySelectorAll(".copy-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const text = btn.getAttribute("data-copy") || "";
+          try {
+            await navigator.clipboard.writeText(text);
+            const prev = btn.textContent;
+            btn.textContent = "Copied!";
+            setTimeout(() => (btn.textContent = prev), 1500);
+          } catch {
+            // fallback ignored
+          }
+        });
+      });
+
+      // Active sidebar highlight on scroll
+      const links = Array.from(document.querySelectorAll(".nav-link"));
+      const sections = links
+        .map((l) => document.querySelector(l.getAttribute("href")))
+        .filter(Boolean);
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              links.forEach((l) =>
+                l.classList.toggle("active", l.getAttribute("href") === "#" + entry.target.id)
+              );
+            }
+          }
+        },
+        { rootMargin: "-20% 0px -70% 0px" }
+      );
+      sections.forEach((s) => observer.observe(s));
+    </script>
+  </body>
+</html>

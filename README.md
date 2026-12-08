@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="https://pypi.org/project/decoderlab/"><img src="https://img.shields.io/pypi/v/decoderlab?color=2CE5B5&label=PyPI" alt="PyPI Version" /></a>
+  <a href="https://naveen-das09.github.io/decoderlab/"><img src="https://img.shields.io/badge/Docs-User%20Guide-6EA8FF.svg" alt="Documentation" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-2CE5B5.svg" alt="Apache-2.0" /></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.11%2B-6EA8FF.svg" alt="Python 3.11+" /></a>
   <a href="src/decoderlab/mcp/server.py"><img src="https://img.shields.io/badge/MCP-5%20Typed%20Tools-F6BE72.svg" alt="MCP Native" /></a>
@@ -179,6 +180,7 @@ Researchers can plug in custom code families or decoders without modifying core 
 ---
 
 ## Documentation
+- [Interactive Documentation &amp; User Guide](https://naveen-das09.github.io/decoderlab/) *(source: [docs/index.html](docs/index.html))*
 - [Full Design Specification](docs/superpowers/specs/2026-12-07-decoderlab-design.md)
 - [Product Document PDF](docs/DecoderLab_Product_Document_v1.pdf)
-- [Contributing & Plugin Authoring Guide](CONTRIBUTING.md)
+- [Contributing &amp; Plugin Authoring Guide](CONTRIBUTING.md)
