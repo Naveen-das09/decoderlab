@@ -39,3 +39,19 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build PyTorch-free production Docker image
+        run: docker build -t decoderlab:ci .
+      - name: Verify zero PyTorch and API health inside container
+        run: |
+          docker run --rm decoderlab:ci python -c "
+          import sys
+          from decoderlab.api.app import create_app
+          app = create_app()
+          assert 'torch' not in sys.modules, 'PyTorch must not be loaded in production image'
+          print('Docker runtime verified: PyTorch-free, routes =', len(app.routes))
+          "
