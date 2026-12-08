@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -498,12 +499,30 @@ def export_bundle_cmd(
     )
 
 
+def _resolve_default_db(db: Path | None) -> Path:
+    """Resolve --db, local bundles/v1_seed, or packaged seed copied to ~/.decoderlab."""
+    if db is not None:
+        return db
+    local_seed = Path("bundles/v1_seed/catalog.db")
+    if local_seed.exists():
+        return local_seed
+    packaged_seed_dir = Path(__file__).resolve().parent / "seed_bundle"
+    if (packaged_seed_dir / "catalog.db").exists():
+        user_seed_dir = Path.home() / ".decoderlab" / "v1_seed"
+        if not (user_seed_dir / "catalog.db").exists():
+            user_seed_dir.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(packaged_seed_dir, user_seed_dir, dirs_exist_ok=True)
+        return user_seed_dir / "catalog.db"
+    return Path("decoderlab_catalog.db")
+
+
 @app.command("serve")
 def serve_cmd(
     db: Annotated[
         Path | None,
         typer.Option(
-            "--db", help="Path to SQLite catalog (auto-detects bundles/v1_seed or creates local)"
+            "--db",
+            help="Path to SQLite catalog (auto-detects local or packaged v1_seed bundle)",
         ),
     ] = None,
     host: Annotated[str, typer.Option("--host")] = "127.0.0.1",
@@ -518,11 +537,7 @@ def serve_cmd(
 
     from decoderlab.api.app import create_app
 
-    resolved_db = db
-    if resolved_db is None:
-        seed_candidate = Path("bundles/v1_seed/catalog.db")
-        resolved_db = seed_candidate if seed_candidate.exists() else Path("decoderlab_catalog.db")
-
+    resolved_db = _resolve_default_db(db)
     resolved_static = static_dir
     if resolved_static is None:
         packaged_static = Path(__file__).resolve().parent / "web_static"
@@ -532,16 +547,23 @@ def serve_cmd(
         elif packaged_static.exists():
             resolved_static = packaged_static
 
+    console.print(
+        f"[bold cyan]DecoderLab[/bold cyan] serving on [green]http://{host}:{port}[/green] "
+        f"(catalog: {resolved_db})"
+    )
     api = create_app(db_path=resolved_db, static_dir=resolved_static)
     uvicorn.run(api, host=host, port=port)
 
 
 @app.command("mcp")
 def mcp_cmd(
-    db: Annotated[Path, typer.Option("--db")] = Path("bundles/v1_seed/catalog.db"),
+    db: Annotated[
+        Path | None,
+        typer.Option("--db", help="Path to SQLite catalog (auto-detects local or packaged seed)"),
+    ] = None,
 ) -> None:
     """Start the native 5-tool DecoderLab MCP server over stdio."""
     from decoderlab.mcp.server import create_mcp_server
 
-    server = create_mcp_server(db)
+    server = create_mcp_server(_resolve_default_db(db))
     server.run(transport="stdio")

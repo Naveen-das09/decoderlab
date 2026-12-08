@@ -26,10 +26,11 @@ artifacts/
 hpc_out/
 data/generated/
 
-# Frontend
+# Frontend & wheel staging
 web/node_modules/
 web/dist/
 src/decoderlab/web_static/
+src/decoderlab/seed_bundle/
 
 # Local design assets
 design/

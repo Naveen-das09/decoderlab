@@ -25,10 +25,11 @@ web-build:
 	cd web && npm run build
 
 wheel: web-build
-	rm -rf src/decoderlab/web_static dist
+	rm -rf src/decoderlab/web_static src/decoderlab/seed_bundle dist
 	cp -R web/dist src/decoderlab/web_static
+	cp -R bundles/v1_seed src/decoderlab/seed_bundle
 	uv build --no-sources
-	rm -rf src/decoderlab/web_static
+	rm -rf src/decoderlab/web_static src/decoderlab/seed_bundle
 
 docker:
 	docker compose up --build
