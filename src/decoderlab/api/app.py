@@ -447,7 +447,7 @@ def create_app(
                     ),
                 )
             )
-        elif "int8_ptq" in checkpoints:
+        if "int8_ptq" in checkpoints:
             candidate_configs.append(
                 (
                     "equivariant_mpnn_int8_ptq",

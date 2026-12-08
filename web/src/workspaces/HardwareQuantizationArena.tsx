@@ -107,6 +107,17 @@ export function HardwareQuantizationArena({
       const prec = String(r.decoder_config.params?.precision ?? "classical");
       lerByKey.set(`${r.decoder_config.name}:${prec}`, Math.max(r.logical_error_rate, 1e-4));
     }
+    // Use real measured paired-flip LERs at p=0.04 (e.g. int8_ptq) — never fabricate a fallback LER
+    for (const f of codeFlips) {
+      if (Math.abs(f.noise_config.p - 0.04) < 0.005) {
+        if (!lerByKey.has(`equivariant_mpnn:fp32`)) {
+          lerByKey.set(`equivariant_mpnn:fp32`, Math.max(f.fp32_ler, 1e-4));
+        }
+        if (!lerByKey.has(`equivariant_mpnn:${f.quant_mode}`)) {
+          lerByKey.set(`equivariant_mpnn:${f.quant_mode}`, Math.max(f.quant_ler, 1e-4));
+        }
+      }
+    }
 
     const shortLabel = (dec: string, prec: string) => {
       if (dec === "bposd") return "BP+OSD";
@@ -117,26 +128,29 @@ export function HardwareQuantizationArena({
     };
 
     const labelPos = (dec: string, prec: string): "top" | "bottom" | "left" | "right" => {
-      if (dec === "bposd") return "left";
+      if (dec === "bposd") return "right";
       if (dec === "bplsd") return "bottom";
       if (dec === "mwpm") return "top";
-      if (prec === "int8_qat") return "top";
-      if (prec === "fp32") return "right";
-      return "bottom";
+      if (prec === "fp32") return "left";
+      if (prec === "int8_ptq") return "top";
+      if (prec === "int8_qat") return "bottom";
+      return "right";
     };
 
-    const scatterPts = codeProfiles.map((p) => {
-      const key = `${p.decoder_name}:${p.precision}`;
-      const ler = lerByKey.get(key) ?? 0.05;
-      const color = SERIES_COLORS[`${p.decoder_name} · ${p.precision}`] ?? "#6EA8FF";
-      return {
-        name: shortLabel(p.decoder_name, p.precision),
-        value: [Math.max(p.latency.p99_us, 0.5), ler],
-        itemStyle: { color, shadowBlur: 10, shadowColor: `${color}66` },
-        label: { position: labelPos(p.decoder_name, p.precision), distance: 8 },
-        profile: p,
-      };
-    });
+    const scatterPts = codeProfiles
+      .filter((p) => lerByKey.has(`${p.decoder_name}:${p.precision}`))
+      .map((p) => {
+        const key = `${p.decoder_name}:${p.precision}`;
+        const ler = lerByKey.get(key)!;
+        const color = SERIES_COLORS[`${p.decoder_name} · ${p.precision}`] ?? "#6EA8FF";
+        return {
+          name: shortLabel(p.decoder_name, p.precision),
+          value: [Math.max(p.latency.p99_us, 0.5), ler],
+          itemStyle: { color, shadowBlur: 10, shadowColor: `${color}66` },
+          label: { position: labelPos(p.decoder_name, p.precision), distance: 8 },
+          profile: p,
+        };
+      });
 
     const minLat = Math.min(deadlineUs, ...scatterPts.map((s) => s.value[0]));
     const maxLat = Math.max(deadlineUs, ...scatterPts.map((s) => s.value[0]));
@@ -220,7 +234,17 @@ export function HardwareQuantizationArena({
         },
       ],
     };
-  }, [codeProfiles, codeRuns, batchSize, deadlineUs, deadlineKey, isDark, axisColor, gridColor]);
+  }, [
+    codeProfiles,
+    codeRuns,
+    codeFlips,
+    batchSize,
+    deadlineUs,
+    deadlineKey,
+    isDark,
+    axisColor,
+    gridColor,
+  ]);
 
   const copyCommand = (id: string, cmd: string) => {
     void navigator.clipboard.writeText(cmd);
