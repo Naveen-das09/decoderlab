@@ -743,7 +743,9 @@ export function ExperimentPublicationStudio({
                 <th className="pb-2">Basis</th>
                 <th className="pb-2">p</th>
                 <th className="pb-2">Block LER (95% CI)</th>
-                <th className="pb-2">p99 (µs)</th>
+                <th className="pb-2">
+                  p99 <span className="normal-case">(µs)</span>
+                </th>
                 <th className="pb-2 text-right">Shot Debug</th>
               </tr>
             </thead>

@@ -128,6 +128,11 @@ export function HardwareQuantizationArena({
       };
     });
 
+    const minLat = Math.min(deadlineUs, ...scatterPts.map((s) => s.value[0]));
+    const maxLat = Math.max(deadlineUs, ...scatterPts.map((s) => s.value[0]));
+    const xMin = Math.max(0.5, Number((minLat * 0.4).toPrecision(1)));
+    const xMax = Math.max(deadlineUs * 2, Number((maxLat * 2.5).toPrecision(1)));
+
     return {
       backgroundColor: "transparent",
       tooltip: {
@@ -149,11 +154,11 @@ export function HardwareQuantizationArena({
             </div>`;
         },
       },
-      grid: { left: 58, right: 28, top: 38, bottom: 44 },
+      grid: { left: 58, right: 32, top: 40, bottom: 44 },
       xAxis: {
         type: "log",
-        min: 1,
-        max: 2000,
+        min: xMin,
+        max: xMax,
         name: `Batch-${batchSize} p99 latency (µs)`,
         nameLocation: "middle",
         nameGap: 26,
@@ -286,7 +291,9 @@ export function HardwareQuantizationArena({
         <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] px-4 py-3">
           <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
             <Gauge className="h-3.5 w-3.5 text-[var(--dl-warning)]" />
-            QPU Deadline Feasibility ({deadlineUs} µs)
+            <span>
+              QPU Deadline Feasibility <span className="normal-case">({deadlineUs} µs)</span>
+            </span>
           </div>
           <div className="font-mono-num mt-1 text-lg font-bold text-[var(--dl-text)]">
             {codeProfiles.length > 0 ? (
