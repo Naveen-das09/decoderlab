@@ -1,29 +1,41 @@
 @import "tailwindcss";
 
 :root {
-  --dl-canvas: #0c1422;
-  --dl-surface: #152437;
-  --dl-surface-2: #1b2e46;
-  --dl-border: #293d54;
-  --dl-text: #e8f0fa;
-  --dl-muted: #8ca1be;
-  --dl-primary: #81a2ff;
-  --dl-success: #5bddc5;
-  --dl-warning: #f5bb73;
-  --dl-error: #ff8b9d;
+  --dl-canvas: #09101d;
+  --dl-surface: #101b2c;
+  --dl-surface-2: #17263d;
+  --dl-border: #22354f;
+  --dl-border-strong: #334d70;
+  --dl-text: #edf4fc;
+  --dl-muted: #8ea3c1;
+  --dl-primary: #6ea8ff;
+  --dl-success: #2ce5b5;
+  --dl-violet: #a78bfa;
+  --dl-warning: #f6be72;
+  --dl-error: #ff6e8a;
+  --dl-card-shadow: 0 8px 28px -10px rgba(2, 6, 16, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --dl-ambient: radial-gradient(72% 45% at 18% 0%, rgba(110, 168, 255, 0.075), transparent 62%),
+    radial-gradient(55% 40% at 88% 0%, rgba(44, 229, 181, 0.055), transparent 58%);
+  --dl-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238EA3C1' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
 .light {
-  --dl-canvas: #f8fafc;
+  --dl-canvas: #f5f7fb;
   --dl-surface: #ffffff;
-  --dl-surface-2: #f1f5f9;
-  --dl-border: #cbd5e1;
-  --dl-text: #0f172a;
-  --dl-muted: #475569;
+  --dl-surface-2: #edf2f8;
+  --dl-border: #d5dfec;
+  --dl-border-strong: #b4c4d9;
+  --dl-text: #0d1726;
+  --dl-muted: #4e627d;
   --dl-primary: #2563eb;
-  --dl-success: #0f766e;
-  --dl-warning: #b45309;
-  --dl-error: #be123c;
+  --dl-success: #0d9488;
+  --dl-violet: #7c3aed;
+  --dl-warning: #c26d0a;
+  --dl-error: #dc264c;
+  --dl-card-shadow: 0 4px 18px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --dl-ambient: radial-gradient(65% 40% at 18% 0%, rgba(37, 99, 235, 0.045), transparent 60%),
+    radial-gradient(50% 35% at 86% 0%, rgba(13, 148, 136, 0.04), transparent 55%);
+  --dl-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%234E627D' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
 body {
@@ -31,11 +43,124 @@ body {
   background-color: var(--dl-canvas);
   color: var(--dl-text);
   margin: 0;
+  text-rendering: optimizeLegibility;
+}
+
+.dl-workspace-bg {
+  background-color: var(--dl-canvas);
+  background-image: var(--dl-ambient);
+  background-attachment: fixed;
+}
+
+.dl-card {
+  background-color: var(--dl-surface);
+  border: 1px solid var(--dl-border);
+  box-shadow: var(--dl-card-shadow);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.dl-card-interactive:hover {
+  border-color: var(--dl-border-strong);
 }
 
 .font-mono-num {
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-variant-numeric: tabular-nums;
+}
+
+/* Tactile button feel & accessibility focus rings */
+button,
+a[role="button"],
+a[download] {
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease,
+    transform 100ms ease,
+    opacity 150ms ease;
+}
+
+button:not(:disabled):active,
+a[download]:active {
+  transform: scale(0.982);
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--dl-canvas), 0 0 0 4px rgba(110, 168, 255, 0.55);
+}
+
+/* Refined custom select controls across all workspaces */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: var(--dl-select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 0.55rem center;
+  background-size: 0.78rem;
+  padding-right: 1.85rem !important;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+select:hover,
+input:hover,
+textarea:hover {
+  border-color: var(--dl-border-strong);
+}
+
+/* Signature tactile CTA classes harmonized with the DecoderLab logo */
+.dl-btn-primary {
+  background: linear-gradient(180deg, #7fb4ff 0%, #5b98f7 100%);
+  color: #08101d;
+  border: 1px solid rgba(173, 207, 255, 0.45);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.28) inset, 0 4px 14px -4px rgba(110, 168, 255, 0.45);
+}
+
+.dl-btn-primary:hover {
+  background: linear-gradient(180deg, #91c0ff 0%, #6ba3fb 100%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) inset, 0 6px 20px -4px rgba(110, 168, 255, 0.6);
+}
+
+.dl-btn-accent {
+  background: linear-gradient(180deg, #3ef0c2 0%, #22cfa2 100%);
+  color: #061414;
+  border: 1px solid rgba(154, 255, 228, 0.45);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.32) inset, 0 4px 14px -4px rgba(44, 229, 181, 0.42);
+}
+
+.dl-btn-accent:hover {
+  background: linear-gradient(180deg, #56f5cb 0%, #2ce0b1 100%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.4) inset, 0 6px 20px -4px rgba(44, 229, 181, 0.58);
+}
+
+.dl-btn-secondary {
+  background: linear-gradient(180deg, var(--dl-surface-2) 0%, var(--dl-surface) 100%);
+  border: 1px solid var(--dl-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.dl-btn-secondary:hover {
+  border-color: var(--dl-border-strong);
+  background: var(--dl-surface-2);
+}
+
+.light .dl-btn-primary {
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+  color: #ffffff;
+  border-color: #1d4ed8;
+}
+
+.light .dl-btn-accent {
+  background: linear-gradient(180deg, #14b8a6 0%, #0d9488 100%);
+  color: #ffffff;
+  border-color: #0f766e;
 }
 
 /* Precision thin scrollbars */
@@ -48,5 +173,8 @@ body {
 }
 ::-webkit-scrollbar-thumb {
   background: var(--dl-border);
-  border-radius: 3px;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--dl-border-strong);
 }

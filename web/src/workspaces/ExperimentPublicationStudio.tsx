@@ -345,7 +345,7 @@ export function ExperimentPublicationStudio({
   return (
     <div className="flex flex-col gap-4">
       {/* Clean Single-Row Filter & Action Control Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] px-4 py-3">
+      <div className="dl-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3">
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <label className="flex items-center gap-1.5">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
@@ -413,10 +413,10 @@ export function ExperimentPublicationStudio({
               setExpError(null);
               setRunnerOpen((v) => !v);
             }}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90 ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${
               runnerOpen
                 ? "border border-[var(--dl-success)] bg-[var(--dl-success)]/15 text-[var(--dl-success)]"
-                : "bg-[var(--dl-success)] text-[#0C1422]"
+                : "dl-btn-accent"
             }`}
           >
             <FlaskConical className="h-3.5 w-3.5" />
@@ -425,7 +425,7 @@ export function ExperimentPublicationStudio({
 
           <button
             onClick={() => void openPublicationKit()}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--dl-primary)] px-3 py-1.5 text-xs font-semibold text-[#0C1422] transition-opacity hover:opacity-90"
+            className="dl-btn-primary inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold"
           >
             <Download className="h-3.5 w-3.5" />
             Publication &amp; Export Kit
@@ -621,7 +621,7 @@ export function ExperimentPublicationStudio({
 
       {/* Main Plot + Point Inspector Row */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] p-4 xl:col-span-8">
+        <div className="dl-card rounded-xl p-4 xl:col-span-8">
           <div className="mb-1 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-semibold text-[var(--dl-text)]">
@@ -649,7 +649,7 @@ export function ExperimentPublicationStudio({
           />
         </div>
 
-        <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] p-4 xl:col-span-4">
+        <div className="dl-card rounded-xl p-4 xl:col-span-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-[var(--dl-text)]">Point Inspector</h2>
             {selectedRun && (
@@ -715,7 +715,7 @@ export function ExperimentPublicationStudio({
       </div>
 
       {/* Benchmark Results Table */}
-      <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] p-4">
+      <div className="dl-card rounded-xl p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Table2 className="h-4 w-4 text-[var(--dl-primary)]" />

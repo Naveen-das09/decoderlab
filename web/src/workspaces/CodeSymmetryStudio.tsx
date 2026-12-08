@@ -264,7 +264,7 @@ export function CodeSymmetryStudio({
   return (
     <div className="flex flex-col gap-4">
       {/* Top Precision Control Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] px-4 py-3">
+      <div className="dl-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
             Code
@@ -278,12 +278,12 @@ export function CodeSymmetryStudio({
                     setShowCustom(false);
                     onSelectPresetId(p.id);
                   }}
-                  className={`font-mono-num rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  className={`font-mono-num rounded-md px-2.5 py-1 text-xs font-medium ${
                     active
-                      ? "bg-[var(--dl-primary)] text-[#0C1422]"
+                      ? "dl-btn-primary font-semibold"
                       : p.is_custom
                         ? "border border-[var(--dl-success)]/50 bg-[var(--dl-success)]/10 text-[var(--dl-success)] hover:border-[var(--dl-success)]"
-                        : "border border-[var(--dl-border)] bg-[var(--dl-canvas)] text-[var(--dl-text)] hover:border-[var(--dl-primary)]/60"
+                        : "border border-[var(--dl-border)] bg-[var(--dl-canvas)] text-[var(--dl-text)] hover:border-[var(--dl-border-strong)] hover:bg-[var(--dl-surface-2)]"
                   }`}
                 >
                   {p.id}
@@ -302,10 +302,10 @@ export function CodeSymmetryStudio({
           })}
           <button
             onClick={() => setShowCustom((v) => !v)}
-            className={`ml-1 inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+            className={`ml-1 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${
               showCustom
                 ? "border border-[var(--dl-success)] bg-[var(--dl-success)]/15 text-[var(--dl-success)]"
-                : "bg-[var(--dl-success)] text-[#0C1422] hover:opacity-90"
+                : "dl-btn-accent"
             }`}
           >
             <Plus className="h-3.5 w-3.5" />
@@ -323,9 +323,9 @@ export function CodeSymmetryStudio({
                   setSelectedOrbit(null);
                   setSelectedCheck(null);
                 }}
-                className={`rounded px-2.5 py-0.5 font-medium transition-colors ${
+                className={`rounded px-2.5 py-0.5 font-medium ${
                   sector === s
-                    ? "bg-[var(--dl-surface-2)] text-[var(--dl-text)]"
+                    ? "bg-[var(--dl-surface-2)] text-[var(--dl-text)] shadow-sm"
                     : "text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
                 }`}
               >
@@ -337,7 +337,7 @@ export function CodeSymmetryStudio({
           {onBenchmarkCode && (
             <button
               onClick={() => onBenchmarkCode(selectedPresetId)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--dl-primary)]/60 bg-[var(--dl-primary)]/15 px-3 py-1.5 text-xs font-semibold text-[var(--dl-primary)] transition-colors hover:bg-[var(--dl-primary)]/25"
+              className="dl-btn-secondary inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold text-[var(--dl-primary)]"
             >
               <FlaskConical className="h-3.5 w-3.5" />
               Benchmark Code
@@ -346,7 +346,7 @@ export function CodeSymmetryStudio({
 
           <button
             onClick={() => onOpenInDebugger(activeConfig)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--dl-primary)] px-3 py-1.5 text-xs font-semibold text-[#0C1422] transition-opacity hover:opacity-90"
+            className="dl-btn-primary inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold"
           >
             Debug Live
             <ArrowRight className="h-3.5 w-3.5" />
@@ -588,7 +588,7 @@ export function CodeSymmetryStudio({
         <>
           {/* Compact Scientific Provenance & Gate Bar */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] px-3.5 py-2.5">
+            <div className="dl-card dl-card-interactive rounded-xl px-3.5 py-2.5">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
                 Code Parameters
               </div>
@@ -600,7 +600,7 @@ export function CodeSymmetryStudio({
               </div>
             </div>
 
-            <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] px-3.5 py-2.5">
+            <div className="dl-card dl-card-interactive rounded-xl px-3.5 py-2.5">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
                 Symmetry Orbits ({sector})
               </div>
@@ -612,7 +612,7 @@ export function CodeSymmetryStudio({
               </div>
             </div>
 
-            <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] px-3.5 py-2.5">
+            <div className="dl-card dl-card-interactive rounded-xl px-3.5 py-2.5">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
                 Gate G0 (CSS Algebra)
               </div>
@@ -625,7 +625,7 @@ export function CodeSymmetryStudio({
               </div>
             </div>
 
-            <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] px-3.5 py-2.5">
+            <div className="dl-card dl-card-interactive rounded-xl px-3.5 py-2.5">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
                 Equivariant Scaling
               </div>
@@ -640,7 +640,7 @@ export function CodeSymmetryStudio({
               </div>
             </div>
 
-            <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] px-3.5 py-2.5">
+            <div className="dl-card dl-card-interactive rounded-xl px-3.5 py-2.5">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
                 Static ONNX Zoo
               </div>
@@ -667,7 +667,7 @@ export function CodeSymmetryStudio({
           {/* Linked Split Canvas: Tanner Graph + Parity-Check Sparsity Matrix */}
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
             {/* Left: Interactive SVG Lattice / Tanner Graph */}
-            <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] p-4 xl:col-span-7">
+            <div className="dl-card rounded-xl p-4 xl:col-span-7">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Layers className="h-4 w-4 text-[var(--dl-primary)]" />
@@ -856,7 +856,7 @@ export function CodeSymmetryStudio({
             </div>
 
             {/* Right: Linked Parity-Check Sparsity Matrix */}
-            <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] p-4 xl:col-span-5">
+            <div className="dl-card rounded-xl p-4 xl:col-span-5">
               <div className="mb-3 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Grid3X3 className="h-4 w-4 text-[var(--dl-success)]" />

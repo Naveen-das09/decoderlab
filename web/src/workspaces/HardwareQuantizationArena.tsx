@@ -116,14 +116,24 @@ export function HardwareQuantizationArena({
       return `${dec} ${prec}`;
     };
 
+    const labelPos = (dec: string, prec: string): "top" | "bottom" | "left" | "right" => {
+      if (dec === "bposd") return "left";
+      if (dec === "bplsd") return "bottom";
+      if (dec === "mwpm") return "top";
+      if (prec === "int8_qat") return "top";
+      if (prec === "fp32") return "right";
+      return "bottom";
+    };
+
     const scatterPts = codeProfiles.map((p) => {
       const key = `${p.decoder_name}:${p.precision}`;
       const ler = lerByKey.get(key) ?? 0.05;
-      const color = SERIES_COLORS[`${p.decoder_name} · ${p.precision}`] ?? "#81A2FF";
+      const color = SERIES_COLORS[`${p.decoder_name} · ${p.precision}`] ?? "#6EA8FF";
       return {
         name: shortLabel(p.decoder_name, p.precision),
         value: [Math.max(p.latency.p99_us, 0.5), ler],
-        itemStyle: { color },
+        itemStyle: { color, shadowBlur: 10, shadowColor: `${color}66` },
+        label: { position: labelPos(p.decoder_name, p.precision), distance: 8 },
         profile: p,
       };
     });
@@ -225,7 +235,7 @@ export function HardwareQuantizationArena({
   return (
     <div className="flex flex-col gap-4">
       {/* Clean Hardware Control Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] px-4 py-3 text-xs">
+      <div className="dl-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 text-xs">
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-1.5">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
@@ -288,7 +298,7 @@ export function HardwareQuantizationArena({
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] px-4 py-3">
+        <div className="dl-card dl-card-interactive rounded-xl px-4 py-3.5">
           <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
             <Gauge className="h-3.5 w-3.5 text-[var(--dl-warning)]" />
             <span>
@@ -313,7 +323,7 @@ export function HardwareQuantizationArena({
           </div>
         </div>
 
-        <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] px-4 py-3">
+        <div className="dl-card dl-card-interactive rounded-xl px-4 py-3.5">
           <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
             <Cpu className="h-3.5 w-3.5 text-[var(--dl-primary)]" />
             Fastest Neural Runtime
@@ -330,7 +340,7 @@ export function HardwareQuantizationArena({
           </div>
         </div>
 
-        <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] px-4 py-3">
+        <div className="dl-card dl-card-interactive rounded-xl px-4 py-3.5">
           <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
             <Server className="h-3.5 w-3.5 text-[var(--dl-success)]" />
             Static INT8 Compression
@@ -348,7 +358,7 @@ export function HardwareQuantizationArena({
 
       {/* Main Row: Pareto Frontier + INT8 Impact Table */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] p-4 xl:col-span-7">
+        <div className="dl-card rounded-xl p-4 xl:col-span-7">
           <div className="mb-1">
             <h2 className="text-sm font-semibold text-[var(--dl-text)]">
               Accuracy vs. Batch-{batchSize} p99 Latency Pareto Frontier ({codeFilter.toUpperCase()})
@@ -366,7 +376,7 @@ export function HardwareQuantizationArena({
           )}
         </div>
 
-        <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] p-4 xl:col-span-5">
+        <div className="dl-card rounded-xl p-4 xl:col-span-5">
           <h2 className="mb-1 text-sm font-semibold text-[var(--dl-text)]">
             FP32 → INT8 Quantization Impact ({codeFilter.toUpperCase()})
           </h2>
@@ -431,7 +441,7 @@ export function HardwareQuantizationArena({
       </div>
 
       {/* Train & Scale on Your Own Compute (BYO-GPU / Slurm HPC) */}
-      <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] p-4">
+      <div className="dl-card rounded-xl p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-[var(--dl-text)]">

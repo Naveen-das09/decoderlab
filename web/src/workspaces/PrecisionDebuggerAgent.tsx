@@ -257,7 +257,7 @@ export function PrecisionDebuggerAgent({ presets, initialTarget }: PrecisionDebu
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
       {/* LEFT 7 COLS: Dual-Mode Live Syndrome & Precision Debugger */}
-      <div className="flex flex-col gap-3 rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] p-4 xl:col-span-7">
+      <div className="dl-card flex flex-col gap-3 rounded-xl p-4 xl:col-span-7">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dl-border)] pb-3">
           <div>
             <h2 className="text-sm font-semibold text-[var(--dl-text)]">
@@ -605,9 +605,9 @@ export function PrecisionDebuggerAgent({ presets, initialTarget }: PrecisionDebu
               {decodeRes?.decoders.map((d) => {
                 const active = d.label === selectedDecoderLabel;
                 const prettyName: Record<string, string> = {
-                  equivariant_mpnn_fp32: "Equiv MPNN · FP32",
-                  equivariant_mpnn_int8_qat: "Equiv MPNN · INT8-QAT",
-                  equivariant_mpnn_int8_ptq: "Equiv MPNN · INT8-PTQ",
+                  equivariant_mpnn_fp32: "Equiv · FP32",
+                  equivariant_mpnn_int8_qat: "Equiv · INT8-QAT",
+                  equivariant_mpnn_int8_ptq: "Equiv · INT8-PTQ",
                   equivariant_mpnn_osd_int8: "Equiv+OSD · INT8",
                   bposd: "BP+OSD (Classical)",
                   bplsd: "BP+LSD (Classical)",
@@ -617,10 +617,10 @@ export function PrecisionDebuggerAgent({ presets, initialTarget }: PrecisionDebu
                   <button
                     key={d.label}
                     onClick={() => d.supported && setSelectedDecoderLabel(d.label)}
-                    className={`flex flex-col gap-1 rounded-md border p-2.5 text-left text-xs transition-colors ${
+                    className={`flex flex-col gap-1 rounded-lg border p-2.5 text-left text-xs ${
                       active
-                        ? "border-[var(--dl-primary)] bg-[var(--dl-primary)]/10"
-                        : "border-[var(--dl-border)] bg-[var(--dl-canvas)] hover:border-[var(--dl-primary)]/50"
+                        ? "border-[var(--dl-primary)] bg-[var(--dl-primary)]/12 shadow-[0_0_16px_-4px_rgba(110,168,255,0.4)]"
+                        : "border-[var(--dl-border)] bg-[var(--dl-canvas)]/90 hover:border-[var(--dl-border-strong)] hover:bg-[var(--dl-surface-2)]/50"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
@@ -661,7 +661,7 @@ export function PrecisionDebuggerAgent({ presets, initialTarget }: PrecisionDebu
       </div>
 
       {/* RIGHT 5 COLS: Structured Deployment-Budget & Precision Agent Trace Viewer */}
-      <div className="flex flex-col gap-3 rounded-lg border border-[var(--dl-border)] bg-[var(--dl-surface)] p-4 xl:col-span-5">
+      <div className="dl-card flex flex-col gap-3 rounded-xl p-4 xl:col-span-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dl-border)] pb-3">
           <div className="flex items-center gap-2">
             <Bot className="h-4 w-4 text-[var(--dl-primary)]" />
@@ -677,7 +677,7 @@ export function PrecisionDebuggerAgent({ presets, initialTarget }: PrecisionDebu
 
           <button
             onClick={() => setDiagModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--dl-primary)] px-2.5 py-1.5 text-xs font-semibold text-[#0C1422]"
+            className="dl-btn-primary inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold"
           >
             <Play className="h-3 w-3" />
             Run Diagnosis

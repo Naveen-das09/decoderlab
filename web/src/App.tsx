@@ -3,7 +3,6 @@ import {
   Activity,
   BookOpen,
   Command,
-  Cpu,
   FlaskConical,
   Gauge,
   HelpCircle,
@@ -217,54 +216,72 @@ export function App() {
   const activeNav = navItems.find((n) => n.id === tab) ?? navItems[0];
 
   return (
-    <div className="flex min-h-screen bg-[var(--dl-canvas)] text-[var(--dl-text)]">
-      {/* Calm Precision Left Rail (228px) */}
-      <aside className="flex w-[228px] shrink-0 flex-col justify-between border-r border-[var(--dl-border)] bg-[var(--dl-surface)] p-3.5">
+    <div className="dl-workspace-bg flex min-h-screen text-[var(--dl-text)]">
+      {/* Calm Precision Left Rail (236px) */}
+      <aside className="flex w-[236px] shrink-0 flex-col justify-between border-r border-[var(--dl-border)] bg-[var(--dl-surface)]/95 p-3.5 backdrop-blur-md">
         <div className="flex flex-col gap-5">
-          {/* Brand */}
-          <div className="flex items-center gap-2.5 px-1">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--dl-primary)]/15 text-[var(--dl-primary)] ring-1 ring-[var(--dl-primary)]/40">
-              <Cpu className="h-4 w-4" />
+          {/* Brand Header with Custom DecoderLab Mark */}
+          <div className="flex items-center gap-2.5 rounded-lg px-1.5 py-1">
+            <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-[var(--dl-primary)]/35 bg-[#09101D] shadow-[0_0_18px_-4px_rgba(44,229,181,0.45)]">
+              <img
+                src="/decoderlab-mark.png"
+                alt="DecoderLab Emblem"
+                className="h-full w-full object-cover"
+              />
             </div>
-            <div>
-              <div className="text-sm font-bold tracking-tight text-[var(--dl-text)]">
-                DecoderLab
+            <div className="min-w-0">
+              <div className="text-[15px] font-bold tracking-tight text-[var(--dl-text)]">
+                Decoder<span className="text-[var(--dl-success)]">Lab</span>
               </div>
-              <div className="font-mono-num text-[10px] text-[var(--dl-muted)]">
-                v{health?.version ?? "0.1.0"} · Apache-2.0
+              <div className="font-mono-num text-[10px] tracking-wide text-[var(--dl-muted)]">
+                QEC &amp; AI · v{health?.version ?? "0.1.0"}
               </div>
             </div>
           </div>
 
           {/* 4-Stage Research Workflow Pipeline */}
-          <nav className="flex flex-col gap-1">
-            <div className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-widest text-[var(--dl-muted)]">
+          <nav className="flex flex-col gap-1.5">
+            <div className="mb-0.5 px-2 text-[10px] font-semibold uppercase tracking-widest text-[var(--dl-muted)]">
               Research Pipeline
             </div>
-            {navItems.map((item) => {
+            {navItems.map((item, idx) => {
               const Icon = item.icon;
               const active = tab === item.id;
               return (
                 <button
                   key={item.id}
                   onClick={() => setTab(item.id)}
-                  className={`flex items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors ${
+                  className={`group relative flex items-start gap-2.5 rounded-lg px-2.5 py-2.5 text-left transition-all ${
                     active
-                      ? "bg-[var(--dl-primary)]/15 text-[var(--dl-text)] ring-1 ring-[var(--dl-primary)]/40"
-                      : "text-[var(--dl-muted)] hover:bg-[var(--dl-surface-2)] hover:text-[var(--dl-text)]"
+                      ? "border border-[var(--dl-primary)]/40 bg-gradient-to-r from-[var(--dl-primary)]/18 via-[var(--dl-primary)]/8 to-transparent text-[var(--dl-text)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+                      : "border border-transparent text-[var(--dl-muted)] hover:border-[var(--dl-border)] hover:bg-[var(--dl-surface-2)]/70 hover:text-[var(--dl-text)]"
                   }`}
                 >
+                  {active && (
+                    <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-gradient-to-b from-[var(--dl-primary)] to-[var(--dl-success)] shadow-[0_0_10px_rgba(44,229,181,0.8)]" />
+                  )}
                   <Icon
-                    className={`mt-0.5 h-4 w-4 shrink-0 ${
-                      active ? "text-[var(--dl-primary)]" : "text-[var(--dl-muted)]"
+                    className={`mt-0.5 h-4 w-4 shrink-0 transition-colors ${
+                      active
+                        ? "text-[var(--dl-success)]"
+                        : "text-[var(--dl-muted)] group-hover:text-[var(--dl-primary)]"
                     }`}
                   />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold">
-                      <span className="font-mono-num text-[10px] text-[var(--dl-primary)]">
-                        {item.num}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1 text-xs font-semibold">
+                      <span className="flex items-center gap-1.5 truncate">
+                        <span
+                          className={`font-mono-num text-[10px] ${
+                            active ? "text-[var(--dl-primary)]" : "text-[var(--dl-muted)]"
+                          }`}
+                        >
+                          {item.num}
+                        </span>
+                        <span className="truncate">{item.label}</span>
                       </span>
-                      <span className="truncate">{item.label}</span>
+                      <kbd className="font-mono-num rounded bg-[var(--dl-canvas)]/70 px-1 text-[9px] text-[var(--dl-muted)] opacity-0 transition-opacity group-hover:opacity-100">
+                        {idx + 1}
+                      </kbd>
                     </div>
                     <div className="truncate text-[10px] text-[var(--dl-muted)]">{item.sub}</div>
                   </div>
@@ -274,24 +291,35 @@ export function App() {
           </nav>
 
           {/* Active Dataset Provenance Card */}
-          <div className="rounded-md border border-[var(--dl-border)] bg-[var(--dl-canvas)] p-3 text-[11px]">
+          <div className="rounded-lg border border-[var(--dl-border)] bg-[var(--dl-canvas)]/90 p-3 text-[11px] shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
             <div className="mb-1.5 flex items-center justify-between">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
                 Active Catalog
               </span>
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--dl-success)]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--dl-success)]" />
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-[var(--dl-success)]">
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--dl-success)] opacity-45" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--dl-success)]" />
+                </span>
                 CPU Live
               </span>
             </div>
-            <div className="font-mono-num font-semibold text-[var(--dl-text)]">
+            <div className="font-mono-num truncate font-semibold text-[var(--dl-text)]">
               {health?.suites[0] ?? "v1_flagship_seed"}
             </div>
-            <div className="font-mono-num mt-1.5 grid grid-cols-2 gap-1 text-[10px] text-[var(--dl-muted)]">
-              <span>{health?.counts.runs ?? 0} runs</span>
-              <span>{health?.counts.models ?? 0} ONNX</span>
-              <span>{health?.counts.latency_profiles ?? 0} profiles</span>
-              <span>{health?.counts.custom_codes ?? 0} custom</span>
+            <div className="font-mono-num mt-2 grid grid-cols-2 gap-x-2 gap-y-1 border-t border-[var(--dl-border)]/70 pt-2 text-[10px] text-[var(--dl-muted)]">
+              <span>
+                <strong className="text-[var(--dl-text)]">{health?.counts.runs ?? 0}</strong> runs
+              </span>
+              <span>
+                <strong className="text-[var(--dl-text)]">{health?.counts.models ?? 0}</strong> ONNX
+              </span>
+              <span>
+                <strong className="text-[var(--dl-text)]">{health?.counts.latency_profiles ?? 0}</strong> profs
+              </span>
+              <span>
+                <strong className="text-[var(--dl-success)]">{health?.counts.custom_codes ?? 0}</strong> custom
+              </span>
             </div>
           </div>
         </div>
@@ -302,35 +330,40 @@ export function App() {
             href="/docs"
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1.5 rounded px-2 py-1 hover:bg-[var(--dl-surface-2)] hover:text-[var(--dl-text)]"
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-[var(--dl-surface-2)] hover:text-[var(--dl-text)]"
           >
-            <BookOpen className="h-3.5 w-3.5" />
+            <BookOpen className="h-3.5 w-3.5 text-[var(--dl-primary)]" />
             OpenAPI /docs
           </a>
-          <div className="px-2 text-[10px]">
-            PyTorch-free runtime · ONNX INT8
+          <div className="px-2 text-[10px] text-[var(--dl-muted)]/85">
+            Apache-2.0 · PyTorch-free ONNX
           </div>
         </div>
       </aside>
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Precision Breadcrumb Bar */}
-        <header className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--dl-border)] bg-[var(--dl-surface)] px-5">
+        {/* Top Precision Glass Breadcrumb Bar */}
+        <header className="sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--dl-border)] bg-[var(--dl-surface)]/85 px-5 backdrop-blur-md">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-[var(--dl-primary)]/35 to-transparent" />
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-[var(--dl-muted)]">DecoderLab</span>
-            <span className="text-[var(--dl-border)]">/</span>
-            <span className="font-mono-num text-[var(--dl-primary)]">{activeNav.num}</span>
+            <span className="font-medium text-[var(--dl-muted)]">
+              Decoder<span className="text-[var(--dl-success)]">Lab</span>
+            </span>
+            <span className="text-[var(--dl-border-strong)]">/</span>
+            <span className="font-mono-num rounded bg-[var(--dl-primary)]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--dl-primary)]">
+              {activeNav.num}
+            </span>
             <span className="font-semibold text-[var(--dl-text)]">{activeNav.label}</span>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               onClick={() => setShowGuide((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
                 showGuide
-                  ? "border-[var(--dl-success)]/60 bg-[var(--dl-success)]/10 text-[var(--dl-success)]"
-                  : "border-[var(--dl-border)] bg-[var(--dl-canvas)] text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
+                  ? "border-[var(--dl-success)]/60 bg-[var(--dl-success)]/12 text-[var(--dl-success)]"
+                  : "dl-btn-secondary text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
               }`}
               title="Toggle step-by-step workspace guide"
             >
@@ -340,18 +373,18 @@ export function App() {
 
             <button
               onClick={() => setPaletteOpen(true)}
-              className="inline-flex items-center gap-2 rounded-md border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-2.5 py-1 text-xs text-[var(--dl-muted)] hover:border-[var(--dl-primary)] hover:text-[var(--dl-text)]"
+              className="dl-btn-secondary inline-flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
             >
               <Command className="h-3.5 w-3.5" />
               <span>Quick Jump</span>
-              <kbd className="font-mono-num rounded bg-[var(--dl-surface)] px-1 text-[10px]">
+              <kbd className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-1 text-[10px]">
                 ⌘K
               </kbd>
             </button>
 
             <button
               onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-              className="rounded-md border border-[var(--dl-border)] bg-[var(--dl-canvas)] p-1.5 text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
+              className="dl-btn-secondary rounded-md p-1.5 text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
               title="Toggle Precision Dark / Light Theme"
             >
               {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
