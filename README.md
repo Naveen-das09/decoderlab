@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://pypi.org/project/decoderlab/"><img src="https://img.shields.io/pypi/v/decoderlab?color=2CE5B5&label=PyPI" alt="PyPI Version" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-2CE5B5.svg" alt="Apache-2.0" /></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.11%2B-6EA8FF.svg" alt="Python 3.11+" /></a>
   <a href="src/decoderlab/mcp/server.py"><img src="https://img.shields.io/badge/MCP-5%20Typed%20Tools-F6BE72.svg" alt="MCP Native" /></a>
@@ -89,26 +90,24 @@ Measured locally on CPU (`1` thread, batch size `1`, zero PyTorch in runtime, `G
 
 ## Quickstart (60 Seconds)
 
-### Option A — Run From Source (Recommended for Development)
+### Option A — Instant Install from PyPI (Includes 4-Stage UI & Seed Bundle)
 ```bash
-# 1. Install core + serve + dev dependencies
-uv sync --extra dev --extra serve
+pip install "decoderlab[serve]"
+decoderlab serve
+# Open http://127.0.0.1:8000 (OpenAPI docs at http://127.0.0.1:8000/docs)
+```
+
+### Option B — Run From Source (For Development & Training)
+```bash
+# 1. Install core + serve + train + dev dependencies
+uv sync --extra dev --extra serve --extra train
 
 # 2. Inspect BB-72 algebra, 6 translation symmetry orbits, and Gate G0
 uv run decoderlab code inspect --code bb72
 
-# 3. Build & launch the 4-stage web workbench (pre-loaded with verified seed bundle)
+# 3. Build & launch the 4-stage web workbench
 cd web && npm install && npm run build && cd ..
 uv run decoderlab serve --port 8000
-# Open http://127.0.0.1:8000 (OpenAPI docs at http://127.0.0.1:8000/docs)
-```
-
-### Option B — Install Package Wheel (`pip`)
-```bash
-# Build a self-contained wheel (includes compiled 4-stage web UI)
-make wheel
-pip install "dist/decoderlab-0.1.0-py3-none-any.whl[serve]"
-decoderlab serve --port 8000
 ```
 
 ### Core CLI Commands
