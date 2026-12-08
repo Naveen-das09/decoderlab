@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 import numpy as np
@@ -33,6 +32,14 @@ BB_PRESETS: dict[str, dict[str, Any]] = {
         "a_terms": [(3, 0), (0, 1), (0, 2)],
         "b_terms": [(0, 3), (1, 0), (2, 0)],
         "d_nominal": 6,
+    },
+    "bb144": {
+        # IBM Gross code [[144, 12, 12]] (Bravyi et al., Nature 2024)
+        "l": 12,
+        "m": 6,
+        "a_terms": [(3, 0), (0, 1), (0, 2)],
+        "b_terms": [(0, 3), (1, 0), (2, 0)],
+        "d_nominal": 12,
     },
 }
 
@@ -156,25 +163,12 @@ def build_bb_code(
 
     aut_gens = [_shift_perm(1, 0), _shift_perm(0, 1)]
 
-    # Structured circular/bipartite-friendly 2D coordinates (toric L/R grid)
-    data_coords = [(float(j), float(i)) for i in range(l_dim) for j in range(m_dim)] + [
-        (float(m_dim + 1.5 + j), float(i)) for i in range(l_dim) for j in range(m_dim)
+    # True IBM Nature 2024 toric checkerboard 2D embedding (L, R, X, Z interleaved on 2m x 2l grid)
+    data_coords = [(float(2 * j), float(2 * i)) for i in range(l_dim) for j in range(m_dim)] + [
+        (float(2 * j + 1), float(2 * i + 1)) for i in range(l_dim) for j in range(m_dim)
     ]
-    check_x_coords = [
-        (
-            float(m_dim) * 0.5 + (m_dim + 1.0) * math.cos(2 * math.pi * idx / block) * 0.4,
-            float(l_dim) + 1.2 + math.sin(2 * math.pi * idx / block) * 0.5,
-        )
-        for idx in range(block)
-    ]
-    check_z_coords = [
-        (
-            float(m_dim + 1.5 + m_dim * 0.5)
-            + (m_dim + 1.0) * math.cos(2 * math.pi * idx / block) * 0.4,
-            float(l_dim) + 1.2 + math.sin(2 * math.pi * idx / block) * 0.5,
-        )
-        for idx in range(block)
-    ]
+    check_x_coords = [(float(2 * j + 1), float(2 * i)) for i in range(l_dim) for j in range(m_dim)]
+    check_z_coords = [(float(2 * j), float(2 * i + 1)) for i in range(l_dim) for j in range(m_dim)]
 
     code_name = name or f"bb_{2 * block}"
     return finalize_css_code(

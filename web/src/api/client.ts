@@ -1,6 +1,7 @@
 /** Strictly typed REST client for DecoderLab's stateless CPU FastAPI backend. */
 
-export type WorkspaceTab = "codes" | "experiments" | "hardware" | "debugger";
+export type WorkspaceTab = "codes" | "noise" | "decoders" | "benchmark" | "track" | "publish";
+export type QpuDeadlineKey = "superconducting" | "trapped_ion" | "neutral_atom";
 
 export interface CodeConfig {
   family: "surface" | "hgp" | "bb" | "css";
@@ -126,8 +127,72 @@ export interface RunRecord {
     batch_size: number;
   };
   bp_convergence_rate: number | null;
+  syndrome_consistency_rate?: number | null;
   gate_results: GateResult[];
   validated: boolean;
+}
+
+export interface ModelManifestRecord {
+  model_id: string;
+  arch: string;
+  code_config: CodeConfig;
+  basis: string;
+  source_code_preset?: string | null;
+  precision: string;
+  hidden_dim: number;
+  num_iters: number;
+  num_orbits: number;
+  num_params: number;
+  file_size_kb: number;
+  onnx_path: string;
+  gate_g5?: GateResult | null;
+  created_at: string;
+}
+
+export interface DecoderCatalogEntry {
+  name: string;
+  is_custom: boolean;
+  kind: "classical" | "neural" | "hybrid" | "custom";
+  title: string;
+  description: string;
+  families: string[];
+  supports_erasure: boolean;
+  supports_spacetime: boolean;
+}
+
+export interface NoisePreviewResponse {
+  code_id: string;
+  code_n: number;
+  code_k: number;
+  simulation_mode: "code_capacity" | "phenomenological" | "circuit_level";
+  basis: "X" | "Z";
+  rounds: number;
+  noise_type: "depolarizing" | "z_biased" | "erasure" | "crosstalk";
+  p: number;
+  effective_p_flip: number;
+  shots: number;
+  num_detectors: number;
+  num_observables: number;
+  circuit_hash: string;
+  dem_hash: string;
+  gate_g1: GateResult;
+  mean_error_weight: number;
+  mean_syndrome_weight: number;
+  nonzero_syndrome_rate: number;
+  erasure_fraction: number;
+  llr_summary: { min: number; mean: number; max: number };
+  error_weight_hist: Array<{ weight: number; count: number }>;
+  syndrome_weight_hist: Array<{ weight: number; count: number }>;
+  check_trigger_rates: number[];
+  sample_shots: Array<{
+    shot_id: number;
+    syndrome_weight: number;
+    triggered_checks: number[];
+    observable: number[];
+    error_weight?: number;
+    error_qubits?: number[];
+    erasure_count?: number;
+  }>;
 }
 
 export interface LatencyProfile {
@@ -149,6 +214,7 @@ export interface LatencyProfile {
   throughput_shots_per_sec: number;
   model_size_kb: number;
   backlog_ratios: Record<string, number>;
+  phase_breakdown_us?: Record<string, number>;
 }
 
 export interface QuantFlipRecord {
@@ -333,6 +399,25 @@ export const api = {
       batchSize ? `/api/latency?batch_size=${batchSize}` : "/api/latency"
     ),
   listQuantFlips: () => requestJson<{ quant_flips: QuantFlipRecord[] }>("/api/quant-flips"),
+  listDecoders: () =>
+    requestJson<{ decoders: DecoderCatalogEntry[]; models: ModelManifestRecord[] }>("/api/decoders"),
+  noisePreview: (payload: {
+    code_preset: string;
+    simulation_mode: "code_capacity" | "phenomenological" | "circuit_level";
+    basis: "X" | "Z";
+    rounds: number;
+    noise_type: "depolarizing" | "z_biased" | "erasure" | "crosstalk";
+    p: number;
+    eta: number;
+    p_erasure: number;
+    p_crosstalk: number;
+    shots: number;
+    seed: number;
+  }) =>
+    requestJson<NoisePreviewResponse>("/api/noise/preview", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   decodeLive: (payload: {
     code_config: CodeConfig;
     basis: "X" | "Z";

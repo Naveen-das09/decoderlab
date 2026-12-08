@@ -39,6 +39,7 @@ _PRESET_SHORTCUTS: dict[str, CodeConfig] = {
     "hgp58": CodeConfig(family="hgp", preset="hgp58"),
     "bb18": CodeConfig(family="bb", preset="bb18"),
     "bb72": CodeConfig(family="bb", preset="bb72"),
+    "bb144": CodeConfig(family="bb", preset="bb144"),
 }
 
 

@@ -27,8 +27,9 @@ from decoderlab.codes.registry import (
     resolve_preset_config,
 )
 from decoderlab.decoders.base import UnsupportedDecoderError
-from decoderlab.decoders.registry import build_decoder
+from decoderlab.decoders.registry import build_decoder, list_registered_decoders
 from decoderlab.noise.circuits import build_stim_circuit, effective_flip_probability
+from decoderlab.noise.dataset import sample_dataset
 from decoderlab.runner.sweep import run_experiment_recipe
 from decoderlab.schemas import (
     QPU_CYCLE_DEADLINES_US,
@@ -40,7 +41,7 @@ from decoderlab.schemas import (
 )
 from decoderlab.store.bundle import _format_latex_table, export_reproducible_bundle
 from decoderlab.store.catalog import RunStore
-from decoderlab.validation.gates import run_gate_g0, run_gate_g2
+from decoderlab.validation.gates import run_gate_g0, run_gate_g1, run_gate_g2
 
 
 class LiveDecodeRequest(BaseModel):
@@ -103,6 +104,22 @@ class SaveCustomCodeRequest(BaseModel):
     code_id: str = Field(min_length=2, max_length=48)
     label: str | None = None
     code_config: CodeConfig
+
+
+class NoisePreviewRequest(BaseModel):
+    """Request payload for live Stim noise simulation & visual data inspection (Stage 02)."""
+
+    code_preset: str = "bb18"
+    simulation_mode: Literal["code_capacity", "phenomenological", "circuit_level"] = "code_capacity"
+    basis: Literal["X", "Z"] = "Z"
+    rounds: int = Field(default=1, ge=1, le=5)
+    noise_type: Literal["depolarizing", "z_biased", "erasure", "crosstalk"] = "depolarizing"
+    p: float = Field(default=0.04, ge=0.0, le=0.5)
+    eta: float = Field(default=1.0, gt=0.0)
+    p_erasure: float = Field(default=0.0, ge=0.0, le=0.5)
+    p_crosstalk: float = Field(default=0.0, ge=0.0, le=0.5)
+    shots: int = Field(default=200, ge=20, le=500)
+    seed: int = 42
 
 
 def _estimate_param_compression(
@@ -362,6 +379,185 @@ def create_app(
     def list_models() -> dict[str, Any]:
         manifests = store.list_model_manifests()
         return {"models": [m.model_dump(mode="json") for m in manifests]}
+
+    @api.get("/api/decoders")
+    def list_decoders() -> dict[str, Any]:
+        """List all registered classical, neural, and custom plugin decoders + capabilities."""
+        builtin_meta: dict[str, dict[str, Any]] = {
+            "mwpm": {
+                "kind": "classical",
+                "title": "MWPM (PyMatching)",
+                "description": "Minimum-Weight Perfect Matching with optional erasure reweighting.",
+                "families": ["surface"],
+                "supports_erasure": True,
+                "supports_spacetime": True,
+            },
+            "bposd": {
+                "kind": "classical",
+                "title": "BP + OSD (Damped Min-Sum)",
+                "description": (
+                    "Belief Propagation (ms_scaling=0.625) + Ordered Statistics Decoding."
+                ),
+                "families": ["surface", "hgp", "bb", "css"],
+                "supports_erasure": True,
+                "supports_spacetime": True,
+            },
+            "bplsd": {
+                "kind": "classical",
+                "title": "BP + LSD (Localized Statistics)",
+                "description": (
+                    "Damped Belief Propagation with fast Localized Statistics post-processing."
+                ),
+                "families": ["surface", "hgp", "bb", "css"],
+                "supports_erasure": True,
+                "supports_spacetime": True,
+            },
+            "equivariant_mpnn": {
+                "kind": "neural",
+                "title": "EquivariantMPNN (ONNX FP32 / INT8)",
+                "description": "Automorphism orbit-equivariant MPNN with zero-shot transfer & QAT.",
+                "families": ["surface", "hgp", "bb", "css"],
+                "supports_erasure": True,
+                "supports_spacetime": False,
+            },
+            "equivariant_mpnn_osd": {
+                "kind": "hybrid",
+                "title": "EquivariantMPNN + OSD-0 Hybrid",
+                "description": "Neural posterior prior with OSD-0 fallback guaranteeing 100% Hc=s.",
+                "families": ["surface", "hgp", "bb", "css"],
+                "supports_erasure": True,
+                "supports_spacetime": False,
+            },
+        }
+        items = []
+        for name in list_registered_decoders():
+            meta = builtin_meta.get(
+                name,
+                {
+                    "kind": "custom",
+                    "title": name,
+                    "description": (
+                        "User-registered custom decoder plugin via dl.register_decoder()."
+                    ),
+                    "families": ["surface", "hgp", "bb", "css"],
+                    "supports_erasure": False,
+                    "supports_spacetime": False,
+                },
+            )
+            items.append({"name": name, "is_custom": name not in builtin_meta, **meta})
+        return {
+            "decoders": items,
+            "models": [m.model_dump(mode="json") for m in store.list_model_manifests()],
+        }
+
+    @api.post("/api/noise/preview")
+    def preview_noise_dataset(req: NoisePreviewRequest) -> dict[str, Any]:
+        """Sample a live CPU Stim noise dataset and return visual distribution diagnostics."""
+        try:
+            code_cfg = resolve_preset_config(req.code_preset, store=store)
+            code = build_code(code_cfg)
+        except CodeAlgebraError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        noise = NoiseConfig(
+            noise_type=req.noise_type,
+            p=req.p,
+            eta=req.eta,
+            p_erasure=req.p_erasure if req.noise_type == "erasure" else 0.0,
+            p_crosstalk=req.p_crosstalk if req.noise_type == "crosstalk" else 0.0,
+        )
+        rounds = 1 if req.simulation_mode == "code_capacity" else req.rounds
+        try:
+            noiseless = build_stim_circuit(
+                code,
+                NoiseConfig(noise_type="depolarizing", p=0.0),
+                simulation_mode=req.simulation_mode,
+                basis=req.basis,
+                rounds=rounds,
+            )
+            gate_g1 = run_gate_g1(code, noiseless, shots=32)
+            built = build_stim_circuit(
+                code, noise, simulation_mode=req.simulation_mode, basis=req.basis, rounds=rounds
+            )
+            ds = sample_dataset(
+                code,
+                noise,
+                shots=req.shots,
+                seed=req.seed,
+                simulation_mode=req.simulation_mode,
+                basis=req.basis,
+                rounds=rounds,
+                split_id="preview",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        syn_weights = ds.syndromes.sum(axis=1).astype(int)
+        max_sw = int(syn_weights.max()) if syn_weights.size else 0
+        syn_hist = [
+            {"weight": w, "count": int(np.sum(syn_weights == w))} for w in range(max_sw + 1)
+        ]
+
+        err_hist: list[dict[str, int]] = []
+        mean_err_wt = 0.0
+        if ds.errors is not None:
+            err_weights = ds.errors.sum(axis=1).astype(int)
+            max_ew = int(err_weights.max()) if err_weights.size else 0
+            err_hist = [
+                {"weight": w, "count": int(np.sum(err_weights == w))} for w in range(max_ew + 1)
+            ]
+            mean_err_wt = float(np.mean(err_weights))
+
+        check_rates = [round(float(x), 4) for x in ds.syndromes.mean(axis=0)]
+        erasure_frac = float(ds.erasure_masks.mean()) if ds.erasure_masks is not None else 0.0
+        llrs = ds.channel_llrs
+        llr_summary = {
+            "min": round(float(np.min(llrs)), 3) if llrs.size else 0.0,
+            "mean": round(float(np.mean(llrs)), 3) if llrs.size else 0.0,
+            "max": round(float(np.max(llrs)), 3) if llrs.size else 0.0,
+        }
+
+        sample_rows = []
+        for idx in range(min(8, req.shots)):
+            row: dict[str, Any] = {
+                "shot_id": idx,
+                "syndrome_weight": int(syn_weights[idx]),
+                "triggered_checks": np.flatnonzero(ds.syndromes[idx]).astype(int).tolist()[:12],
+                "observable": ds.observables[idx].astype(int).tolist(),
+            }
+            if ds.errors is not None:
+                row["error_weight"] = int(ds.errors[idx].sum())
+                row["error_qubits"] = np.flatnonzero(ds.errors[idx]).astype(int).tolist()[:12]
+            if ds.erasure_masks is not None:
+                row["erasure_count"] = int(ds.erasure_masks[idx].sum())
+            sample_rows.append(row)
+
+        return {
+            "code_id": req.code_preset,
+            "code_n": code.n,
+            "code_k": code.k,
+            "simulation_mode": req.simulation_mode,
+            "basis": req.basis,
+            "rounds": built.rounds,
+            "noise_type": req.noise_type,
+            "p": req.p,
+            "effective_p_flip": round(effective_flip_probability(noise, req.basis), 6),
+            "shots": req.shots,
+            "num_detectors": int(ds.syndromes.shape[1]),
+            "num_observables": int(ds.observables.shape[1]),
+            "circuit_hash": built.circuit_hash,
+            "dem_hash": built.dem_hash,
+            "gate_g1": gate_g1.model_dump(),
+            "mean_error_weight": round(mean_err_wt, 3),
+            "mean_syndrome_weight": round(float(np.mean(syn_weights)), 3),
+            "nonzero_syndrome_rate": round(float(np.mean(syn_weights > 0)), 4),
+            "erasure_fraction": round(erasure_frac, 4),
+            "llr_summary": llr_summary,
+            "error_weight_hist": err_hist,
+            "syndrome_weight_hist": syn_hist,
+            "check_trigger_rates": check_rates,
+            "sample_shots": sample_rows,
+        }
 
     @api.post("/api/decode/live")
     def decode_live(req: LiveDecodeRequest) -> dict[str, Any]:

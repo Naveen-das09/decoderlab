@@ -29,7 +29,7 @@ interface CodeSymmetryStudioProps {
   selectedPresetId: string;
   onSelectPresetId: (id: string) => void;
   onOpenInDebugger: (config: CodeConfig) => void;
-  onBenchmarkCode?: (codeId: string) => void;
+  onNextStage?: () => void;
   onCodesChanged?: () => void;
 }
 
@@ -40,15 +40,19 @@ export function CodeSymmetryStudio({
   selectedPresetId,
   onSelectPresetId,
   onOpenInDebugger,
-  onBenchmarkCode,
+  onNextStage,
   onCodesChanged,
 }: CodeSymmetryStudioProps) {
   const [data, setData] = useState<CodeInspectResponse | null>(null);
   const [activeConfig, setActiveConfig] = useState<CodeConfig>({ family: "bb", preset: "bb18" });
   const [sector, setSector] = useState<"Z" | "X">("Z");
+  const [layoutMode, setLayoutMode] = useState<"spatial" | "bipartite">("spatial");
   const [selectedOrbit, setSelectedOrbit] = useState<number | null>(null);
+  const [selectedLogical, setSelectedLogical] = useState<number | null>(null);
   const [selectedData, setSelectedData] = useState<number | null>(null);
   const [selectedCheck, setSelectedCheck] = useState<number | null>(null);
+  const [hoveredData, setHoveredData] = useState<number | null>(null);
+  const [hoveredCheck, setHoveredCheck] = useState<number | null>(null);
   const [showCustom, setShowCustom] = useState(false);
   const [customKind, setCustomKind] = useState<"bb" | "hgp" | "css">("bb");
   const [bbL, setBbL] = useState("3");
@@ -68,6 +72,7 @@ export function CodeSymmetryStudio({
     setLoading(true);
     setError(null);
     setSelectedOrbit(null);
+    setSelectedLogical(null);
     setSelectedData(null);
     setSelectedCheck(null);
     try {
@@ -196,29 +201,44 @@ export function CodeSymmetryStudio({
     return map;
   }, [sectorEdges]);
 
+  const activeData = hoveredData ?? selectedData;
+  const activeCheck = hoveredCheck ?? selectedCheck;
+
+  const logicalSupportSet = useMemo(() => {
+    const s = new Set<number>();
+    if (!data || selectedLogical === null) return s;
+    const mat = sector === "Z" ? data.lz : data.lx;
+    const row = mat[selectedLogical];
+    if (!row) return s;
+    row.forEach((v, idx) => {
+      if (v === 1) s.add(idx);
+    });
+    return s;
+  }, [data, sector, selectedLogical]);
+
   const highlightedDataSet = useMemo(() => {
     const s = new Set<number>();
-    if (selectedData !== null) s.add(selectedData);
-    if (selectedCheck !== null) {
+    if (activeData !== null) s.add(activeData);
+    if (activeCheck !== null) {
       for (const e of sectorEdges) {
-        if (e.check_idx === selectedCheck) s.add(e.data_idx);
+        if (e.check_idx === activeCheck) s.add(e.data_idx);
       }
     }
     return s;
-  }, [selectedData, selectedCheck, sectorEdges]);
+  }, [activeData, activeCheck, sectorEdges]);
 
   const highlightedCheckSet = useMemo(() => {
     const s = new Set<number>();
-    if (selectedCheck !== null) s.add(selectedCheck);
-    if (selectedData !== null) {
+    if (activeCheck !== null) s.add(activeCheck);
+    if (activeData !== null) {
       for (const e of sectorEdges) {
-        if (e.data_idx === selectedData) s.add(e.check_idx);
+        if (e.data_idx === activeData) s.add(e.check_idx);
       }
     }
     return s;
-  }, [selectedData, selectedCheck, sectorEdges]);
+  }, [activeData, activeCheck, sectorEdges]);
 
-  // Compute SVG positions for either 2D Surface Lattice or clean Bipartite Tanner layout
+  // Compute SVG positions for either 2D Spatial Lattice/Torus or Bipartite Tanner layout
   const svgGeometry = useMemo(() => {
     if (!data) return null;
     const width = 560;
@@ -226,7 +246,12 @@ export function CodeSymmetryStudio({
     const n = data.summary.n;
     const m = parityMatrix.length;
 
-    if (data.summary.family === "surface") {
+    const canSpatial =
+      data.summary.family !== "css" &&
+      data.data_coords.length === n &&
+      (sector === "Z" ? data.check_z_coords.length : data.check_x_coords.length) === m;
+
+    if (layoutMode === "spatial" && canSpatial) {
       const checkCoords = sector === "Z" ? data.check_z_coords : data.check_x_coords;
       const allPts = [...data.data_coords, ...checkCoords];
       const xs = allPts.map((p) => p[0]);
@@ -235,7 +260,7 @@ export function CodeSymmetryStudio({
       const maxX = Math.max(...xs);
       const minY = Math.min(...ys);
       const maxY = Math.max(...ys);
-      const pad = 42;
+      const pad = 34;
       const sx = (x: number) => pad + ((x - minX) / Math.max(1e-6, maxX - minX)) * (width - 2 * pad);
       const sy = (y: number) => pad + ((y - minY) / Math.max(1e-6, maxY - minY)) * (height - 2 * pad);
       return {
@@ -259,7 +284,7 @@ export function CodeSymmetryStudio({
       m > 30 ? (i % 2 === 0 ? 256 : 288) : 270,
     ]);
     return { width, height, dataPts, checkPts, isBipartite: true };
-  }, [data, parityMatrix.length, sector]);
+  }, [data, parityMatrix.length, sector, layoutMode]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -334,23 +359,23 @@ export function CodeSymmetryStudio({
             ))}
           </div>
 
-          {onBenchmarkCode && (
-            <button
-              onClick={() => onBenchmarkCode(selectedPresetId)}
-              className="dl-btn-secondary inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold text-[var(--dl-primary)]"
-            >
-              <FlaskConical className="h-3.5 w-3.5" />
-              Benchmark Code
-            </button>
-          )}
-
           <button
             onClick={() => onOpenInDebugger(activeConfig)}
-            className="dl-btn-primary inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold"
+            className="dl-btn-secondary inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold text-[var(--dl-text)]"
           >
-            Debug Live
-            <ArrowRight className="h-3.5 w-3.5" />
+            <FlaskConical className="h-3.5 w-3.5 text-[var(--dl-primary)]" />
+            Quick Debug
           </button>
+
+          {onNextStage && (
+            <button
+              onClick={onNextStage}
+              className="dl-btn-primary inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold"
+            >
+              Next: Noise &amp; Data
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -668,14 +693,31 @@ export function CodeSymmetryStudio({
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
             {/* Left: Interactive SVG Lattice / Tanner Graph */}
             <div className="dl-card rounded-xl p-4 xl:col-span-7">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Layers className="h-4 w-4 text-[var(--dl-primary)]" />
                   <h2 className="text-sm font-semibold text-[var(--dl-text)]">
                     {svgGeometry.isBipartite
                       ? `Bipartite Tanner Graph (${sector}-Sector)`
-                      : `2D Rotated Lattice (${sector}-Sector)`}
+                      : `2D Spatial Lattice (${sector}-Sector)`}
                   </h2>
+                  {data.summary.family !== "css" && (
+                    <div className="ml-1 inline-flex rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] p-0.5 text-[10px]">
+                      {(["spatial", "bipartite"] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          onClick={() => setLayoutMode(mode)}
+                          className={`rounded px-2 py-0.5 font-medium ${
+                            layoutMode === mode
+                              ? "bg-[var(--dl-surface-2)] text-[var(--dl-text)]"
+                              : "text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
+                          }`}
+                        >
+                          {mode === "spatial" ? "2D Grid" : "Bipartite"}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Orbit Filter Pills */}
@@ -715,6 +757,46 @@ export function CodeSymmetryStudio({
                 </div>
               </div>
 
+              {/* Logical Operator Support Overlay Strip */}
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--dl-border)]/70 bg-[var(--dl-canvas)]/70 px-2.5 py-1.5 text-[10px]">
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="mr-1 font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
+                    Logical {sector} Overlay:
+                  </span>
+                  <button
+                    onClick={() => setSelectedLogical(null)}
+                    className={`rounded px-1.5 py-0.5 font-medium ${
+                      selectedLogical === null
+                        ? "bg-[var(--dl-surface-2)] text-[var(--dl-text)]"
+                        : "text-[var(--dl-muted)]"
+                    }`}
+                  >
+                    Off
+                  </button>
+                  {Array.from({ length: Math.min(data.summary.k, 8) }, (_, li) => {
+                    const active = selectedLogical === li;
+                    return (
+                      <button
+                        key={li}
+                        onClick={() => setSelectedLogical(active ? null : li)}
+                        className={`font-mono-num rounded border px-1.5 py-0.5 ${
+                          active
+                            ? "border-[var(--dl-warning)] bg-[var(--dl-warning)]/20 font-semibold text-[var(--dl-warning)]"
+                            : "border-[var(--dl-border)] text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
+                        }`}
+                      >
+                        L{li}
+                      </button>
+                    );
+                  })}
+                </div>
+                {selectedLogical !== null && (
+                  <span className="font-mono-num text-[var(--dl-warning)]">
+                    wt(L{selectedLogical}) = {logicalSupportSet.size} qubits highlighted in amber
+                  </span>
+                )}
+              </div>
+
               <div className="overflow-hidden rounded-md border border-[var(--dl-border)] bg-[var(--dl-canvas)]">
                 <svg
                   viewBox={`0 0 ${svgGeometry.width} ${svgGeometry.height}`}
@@ -738,12 +820,12 @@ export function CodeSymmetryStudio({
                     const orbColor = ORBIT_COLORS[e.orbit_id % ORBIT_COLORS.length];
                     const isFocused =
                       (selectedOrbit !== null && e.orbit_id === selectedOrbit) ||
-                      (selectedData !== null && e.data_idx === selectedData) ||
-                      (selectedCheck !== null && e.check_idx === selectedCheck);
+                      (activeData !== null && e.data_idx === activeData) ||
+                      (activeCheck !== null && e.check_idx === activeCheck);
                     const hasFilter =
-                      selectedOrbit !== null || selectedData !== null || selectedCheck !== null;
-                    const opacity = hasFilter ? (isFocused ? 0.95 : 0.08) : 0.48;
-                    const sw = isFocused ? 2.1 : 1.1;
+                      selectedOrbit !== null || activeData !== null || activeCheck !== null;
+                    const opacity = hasFilter ? (isFocused ? 0.95 : 0.06) : data.summary.n > 80 ? 0.25 : 0.45;
+                    const sw = isFocused ? 2.2 : data.summary.n > 80 ? 0.7 : 1.1;
                     return (
                       <line
                         key={idx}
@@ -761,10 +843,12 @@ export function CodeSymmetryStudio({
                   {/* Check nodes */}
                   {svgGeometry.checkPts.map(([cx, cy], ci) => {
                     const active = highlightedCheckSet.has(ci);
-                    const r = data.summary.n > 40 ? 4.5 : 7;
+                    const r = data.summary.n > 80 ? 3.2 : data.summary.n > 40 ? 4.5 : 7;
                     return (
                       <g
                         key={`c-${ci}`}
+                        onMouseEnter={() => setHoveredCheck(ci)}
+                        onMouseLeave={() => setHoveredCheck(null)}
                         onClick={() => {
                           setSelectedData(null);
                           setSelectedCheck(selectedCheck === ci ? null : ci);
@@ -777,7 +861,7 @@ export function CodeSymmetryStudio({
                           width={r * 2}
                           height={r * 2}
                           rx={2}
-                          fill={active ? "#F5BB73" : sector === "Z" ? "#254EDB" : "#0F766E"}
+                          fill={active ? "#F6BE72" : sector === "Z" ? "#254EDB" : "#0F766E"}
                           stroke={active ? "#FFFFFF" : "#0C1422"}
                           strokeWidth={active ? 1.8 : 1}
                         />
@@ -800,23 +884,36 @@ export function CodeSymmetryStudio({
                   {/* Data qubit nodes */}
                   {svgGeometry.dataPts.map(([dx, dy], qi) => {
                     const active = highlightedDataSet.has(qi);
-                    const r = data.summary.n > 40 ? 4.2 : 7;
+                    const inLogical = logicalSupportSet.has(qi);
+                    const r = data.summary.n > 80 ? 3.1 : data.summary.n > 40 ? 4.2 : 7;
                     return (
                       <g
                         key={`q-${qi}`}
+                        onMouseEnter={() => setHoveredData(qi)}
+                        onMouseLeave={() => setHoveredData(null)}
                         onClick={() => {
                           setSelectedCheck(null);
                           setSelectedData(selectedData === qi ? null : qi);
                         }}
                         className="cursor-pointer"
                       >
+                        {inLogical && (
+                          <circle
+                            cx={dx}
+                            cy={dy}
+                            r={r + 3.2}
+                            fill="none"
+                            stroke="#F6BE72"
+                            strokeWidth={2}
+                          />
+                        )}
                         <circle
                           cx={dx}
                           cy={dy}
                           r={r}
-                          fill={active ? "#5BDDC5" : "#E8F0FA"}
-                          stroke={active ? "#FFFFFF" : "#152437"}
-                          strokeWidth={active ? 2 : 1.2}
+                          fill={inLogical ? "#F6BE72" : active ? "#2CE5B5" : "#E8F0FA"}
+                          stroke={active || inLogical ? "#FFFFFF" : "#152437"}
+                          strokeWidth={active || inLogical ? 1.8 : 1.1}
                         />
                         {data.summary.n <= 25 && (
                           <text

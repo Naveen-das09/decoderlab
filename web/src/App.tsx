@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
+  Archive,
   BookOpen,
   Command,
-  FlaskConical,
-  Gauge,
+  Cpu,
   HelpCircle,
   Hexagon,
   Moon,
+  Radio,
   Sun,
+  Trophy,
   X,
 } from "lucide-react";
 import {
@@ -16,36 +18,65 @@ import {
   type CodeConfig,
   type CodePreset,
   type HealthResponse,
+  type QpuDeadlineKey,
   type QuantFlipRecord,
   type RunRecord,
   type WorkspaceTab,
 } from "./api/client";
 import { CommandPalette, type CommandItem } from "./components/CommandPalette";
+import { BenchmarkArena } from "./workspaces/BenchmarkArena";
 import { CodeSymmetryStudio } from "./workspaces/CodeSymmetryStudio";
-import { ExperimentPublicationStudio } from "./workspaces/ExperimentPublicationStudio";
-import { HardwareQuantizationArena } from "./workspaces/HardwareQuantizationArena";
-import {
-  PrecisionDebuggerAgent,
-  type DeepLinkShot,
-} from "./workspaces/PrecisionDebuggerAgent";
+import { DecodersStudio } from "./workspaces/DecodersStudio";
+import { NoiseDataLab } from "./workspaces/NoiseDataLab";
+import { type DeepLinkShot } from "./workspaces/PrecisionDebuggerAgent";
+import { PublicationStudio } from "./workspaces/PublicationStudio";
+import { TrackDebugStudio } from "./workspaces/TrackDebugStudio";
+
+const TAB_ORDER: WorkspaceTab[] = ["codes", "noise", "decoders", "benchmark", "track", "publish"];
 
 function readInitialTab(): WorkspaceTab {
   const params = new URLSearchParams(window.location.search);
   const tab = params.get("tab");
-  if (tab === "codes" || tab === "experiments" || tab === "hardware" || tab === "debugger") {
+  if (
+    tab === "codes" ||
+    tab === "noise" ||
+    tab === "decoders" ||
+    tab === "benchmark" ||
+    tab === "track" ||
+    tab === "publish"
+  ) {
     return tab;
   }
-  if (tab === "arena") return "experiments";
+  if (tab === "arena" || tab === "experiments") return "benchmark";
+  if (tab === "hardware") return "decoders";
+  if (tab === "debugger") return "track";
   return "codes";
 }
+
+function readInitialCode(): string {
+  const params = new URLSearchParams(window.location.search);
+  return params.get("code") || "bb18";
+}
+
+function readInitialSuite(): string {
+  const params = new URLSearchParams(window.location.search);
+  return params.get("suite") || "all";
+}
+
+const QPU_OPTIONS: Array<{ key: QpuDeadlineKey; label: string; budget: string }> = [
+  { key: "superconducting", label: "Superconducting", budget: "1 µs" },
+  { key: "trapped_ion", label: "Trapped Ion", budget: "100 µs" },
+  { key: "neutral_atom", label: "Neutral Atom", budget: "1 ms" },
+];
 
 export function App() {
   const [tab, setTab] = useState<WorkspaceTab>(readInitialTab);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [presets, setPresets] = useState<CodePreset[]>([]);
-  const [selectedPresetId, setSelectedPresetId] = useState<string>("bb18");
-  const [benchmarkTargetCode, setBenchmarkTargetCode] = useState<string | null>(null);
+  const [studyCodeId, setStudyCodeId] = useState<string>(readInitialCode);
+  const [studySuite, setStudySuite] = useState<string>(readInitialSuite);
+  const [studyQpu, setStudyQpu] = useState<QpuDeadlineKey>("trapped_ion");
   const [debuggerTarget, setDebuggerTarget] = useState<DeepLinkShot | null>(null);
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
   const [showGuide, setShowGuide] = useState<boolean>(false);
@@ -62,15 +93,20 @@ export function App() {
     }
   }, [theme]);
 
-  // Sync active workspace to URL query params for shareable links
+  // Sync active stage + study context to URL query params for shareable links
   useEffect(() => {
     const url = new URL(window.location.href);
     url.searchParams.set("tab", tab);
-    url.searchParams.set("code", selectedPresetId);
+    url.searchParams.set("code", studyCodeId);
+    if (studySuite !== "all") {
+      url.searchParams.set("suite", studySuite);
+    } else {
+      url.searchParams.delete("suite");
+    }
     window.history.replaceState({}, "", url.toString());
-  }, [tab, selectedPresetId]);
+  }, [tab, studyCodeId, studySuite]);
 
-  // Global keyboard shortcuts: Cmd/Ctrl+K, 1/2/3/4 workspace switch
+  // Global keyboard shortcuts: Cmd/Ctrl+K, 1..6 stage switcher
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -80,10 +116,10 @@ export function App() {
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (e.key === "1") setTab("codes");
-      if (e.key === "2") setTab("experiments");
-      if (e.key === "3") setTab("hardware");
-      if (e.key === "4") setTab("debugger");
+      const idx = Number(e.key) - 1;
+      if (idx >= 0 && idx < TAB_ORDER.length) {
+        setTab(TAB_ORDER[idx]);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -99,21 +135,16 @@ export function App() {
     void refreshCatalog();
   }, []);
 
-  const handleBenchmarkCode = (codeId: string) => {
-    setBenchmarkTargetCode(codeId);
-    setTab("experiments");
-  };
-
   const handleOpenInDebugger = (cfg: CodeConfig) => {
     setDebuggerTarget({ codeConfig: cfg });
-    setTab("debugger");
+    setTab("track");
   };
 
   const handleInspectRunInDebugger = async (run: RunRecord) => {
     const res = await api.getRunShots(run.run_id);
     const failed = res.shots.find((s) => s.logical_error) ?? res.shots[0];
     setDebuggerTarget({ run, codeConfig: run.code_config, shot: failed });
-    setTab("debugger");
+    setTab("track");
   };
 
   const handleInspectFlipInDebugger = (flip: QuantFlipRecord) => {
@@ -122,59 +153,13 @@ export function App() {
       codeConfig: flip.code_config,
       errorVector: sample?.error,
     });
-    setTab("debugger");
+    setTab("track");
   };
 
-  const commandItems: CommandItem[] = useMemo(() => {
-    const base: CommandItem[] = [
-      {
-        id: "tab-codes",
-        label: "01 · Code Studio (Construct, Verify & Orbits)",
-        group: "Workflow",
-        hint: "1",
-        action: () => setTab("codes"),
-      },
-      {
-        id: "tab-experiments",
-        label: "02 · Experiment & Publication Studio (Sweeps, LER, LaTeX, ZIP)",
-        group: "Workflow",
-        hint: "2",
-        action: () => setTab("experiments"),
-      },
-      {
-        id: "tab-hardware",
-        label: "03 · Hardware & Quantization (QPU Clocks, INT8, BYO-HPC)",
-        group: "Workflow",
-        hint: "3",
-        action: () => setTab("hardware"),
-      },
-      {
-        id: "tab-debugger",
-        label: "04 · Live Debugger & Agent (CPU Sandbox, MCP Traces)",
-        group: "Workflow",
-        hint: "4",
-        action: () => setTab("debugger"),
-      },
-      {
-        id: "toggle-theme",
-        label: `Switch to ${theme === "dark" ? "Precision Light" : "Precision Dark"} Theme`,
-        group: "Appearance",
-        action: () => setTheme((t) => (t === "dark" ? "light" : "dark")),
-      },
-    ];
-    for (const p of presets) {
-      base.push({
-        id: `preset-${p.id}`,
-        label: `Inspect ${p.label}`,
-        group: "Code",
-        action: () => {
-          setSelectedPresetId(p.id);
-          setTab("codes");
-        },
-      });
-    }
-    return base;
-  }, [presets, theme]);
+  const handleSuiteCreated = (suiteId: string) => {
+    setStudySuite(suiteId);
+    void refreshCatalog();
+  };
 
   const navItems: Array<{
     id: WorkspaceTab;
@@ -186,40 +171,95 @@ export function App() {
     {
       id: "codes",
       num: "01",
-      label: "Code Studio",
-      sub: "Construct · Verify · Orbits",
+      label: "Codes",
+      sub: "Build · Explore · Orbits",
       icon: Hexagon,
     },
     {
-      id: "experiments",
+      id: "noise",
       num: "02",
-      label: "Experiments & Pub",
-      sub: "Sweeps · LER · LaTeX · ZIP",
-      icon: FlaskConical,
+      label: "Noise & Data",
+      sub: "Simulate · Distributions",
+      icon: Radio,
     },
     {
-      id: "hardware",
+      id: "decoders",
       num: "03",
-      label: "Hardware & Quant",
-      sub: "QPU Clocks · INT8 · HPC",
-      icon: Gauge,
+      label: "Decoders",
+      sub: "Baselines · ONNX · INT8",
+      icon: Cpu,
     },
     {
-      id: "debugger",
+      id: "benchmark",
       num: "04",
-      label: "Debugger & Agent",
-      sub: "Live CPU · MCP Traces",
+      label: "Benchmark",
+      sub: "Suites · LER · Pareto",
+      icon: Trophy,
+    },
+    {
+      id: "track",
+      num: "05",
+      label: "Track & Debug",
+      sub: "Run Ledger · CPU · Agent",
       icon: Activity,
+    },
+    {
+      id: "publish",
+      num: "06",
+      label: "Publish",
+      sub: "Scorecard · SVG · LaTeX · ZIP",
+      icon: Archive,
     },
   ];
 
+  const commandItems: CommandItem[] = useMemo(() => {
+    const base: CommandItem[] = [
+      ...navItems.map((n, idx) => ({
+        id: `tab-${n.id}`,
+        label: `${n.num} · ${n.label} (${n.sub})`,
+        group: "Pipeline",
+        hint: String(idx + 1),
+        action: () => setTab(n.id),
+      })),
+      ...QPU_OPTIONS.map((q) => ({
+        id: `qpu-${q.key}`,
+        label: `Target QPU: ${q.label} (${q.budget})`,
+        group: "Hardware",
+        action: () => setStudyQpu(q.key),
+      })),
+      {
+        id: "toggle-theme",
+        label: `Switch to ${theme === "dark" ? "Precision Light" : "Precision Dark"} Theme`,
+        group: "Appearance",
+        action: () => setTheme((t) => (t === "dark" ? "light" : "dark")),
+      },
+    ];
+    for (const p of presets) {
+      base.push({
+        id: `preset-${p.id}`,
+        label: `Study Code: ${p.label}`,
+        group: "Code",
+        action: () => {
+          setStudyCodeId(p.id);
+        },
+      });
+    }
+    return base;
+  }, [presets, theme]);
+
   const activeNav = navItems.find((n) => n.id === tab) ?? navItems[0];
+  const activeStepIdx = TAB_ORDER.indexOf(tab);
+  const availableSuites = useMemo(() => {
+    const set = new Set<string>(health?.suites ?? []);
+    if (studySuite !== "all") set.add(studySuite);
+    return Array.from(set);
+  }, [health?.suites, studySuite]);
 
   return (
     <div className="dl-workspace-bg flex min-h-screen text-[var(--dl-text)]">
       {/* Calm Precision Left Rail (236px) */}
       <aside className="flex w-[236px] shrink-0 flex-col justify-between border-r border-[var(--dl-border)] bg-[var(--dl-surface)]/95 p-3.5 backdrop-blur-md">
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
           {/* Brand Header with Custom DecoderLab Mark */}
           <div className="flex items-center gap-2.5 rounded-lg px-1.5 py-1">
             <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-[var(--dl-primary)]/35 bg-[#09101D] shadow-[0_0_18px_-4px_rgba(44,229,181,0.45)]">
@@ -234,15 +274,18 @@ export function App() {
                 Decoder<span className="text-[var(--dl-success)]">Lab</span>
               </div>
               <div className="font-mono-num text-[10px] tracking-wide text-[var(--dl-muted)]">
-                QEC &amp; AI · v{health?.version ?? "0.1.0"}
+                QEC &amp; AI · v{health?.version ?? "0.2.0"}
               </div>
             </div>
           </div>
 
-          {/* 4-Stage Research Workflow Pipeline */}
-          <nav className="flex flex-col gap-1.5">
-            <div className="mb-0.5 px-2 text-[10px] font-semibold uppercase tracking-widest text-[var(--dl-muted)]">
-              Research Pipeline
+          {/* 6-Stage Research Pipeline */}
+          <nav className="flex flex-col gap-1">
+            <div className="mb-0.5 flex items-center justify-between px-2 text-[10px] font-semibold uppercase tracking-widest text-[var(--dl-muted)]">
+              <span>Research Pipeline</span>
+              <span className="font-mono-num text-[9px] text-[var(--dl-primary)]">
+                {activeStepIdx + 1}/6
+              </span>
             </div>
             {navItems.map((item, idx) => {
               const Icon = item.icon;
@@ -251,14 +294,14 @@ export function App() {
                 <button
                   key={item.id}
                   onClick={() => setTab(item.id)}
-                  className={`group relative flex items-start gap-2.5 rounded-lg px-2.5 py-2.5 text-left transition-all ${
+                  className={`group relative flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-all ${
                     active
                       ? "border border-[var(--dl-primary)]/40 bg-gradient-to-r from-[var(--dl-primary)]/18 via-[var(--dl-primary)]/8 to-transparent text-[var(--dl-text)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
                       : "border border-transparent text-[var(--dl-muted)] hover:border-[var(--dl-border)] hover:bg-[var(--dl-surface-2)]/70 hover:text-[var(--dl-text)]"
                   }`}
                 >
                   {active && (
-                    <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-gradient-to-b from-[var(--dl-primary)] to-[var(--dl-success)] shadow-[0_0_10px_rgba(44,229,181,0.8)]" />
+                    <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-gradient-to-b from-[var(--dl-primary)] to-[var(--dl-success)] shadow-[0_0_10px_rgba(44,229,181,0.8)]" />
                   )}
                   <Icon
                     className={`mt-0.5 h-4 w-4 shrink-0 transition-colors ${
@@ -305,7 +348,7 @@ export function App() {
               </span>
             </div>
             <div className="font-mono-num truncate font-semibold text-[var(--dl-text)]">
-              {health?.suites[0] ?? "v1_flagship_seed"}
+              {studySuite === "all" ? (health?.suites[0] ?? "v1_flagship_seed") : studySuite}
             </div>
             <div className="font-mono-num mt-2 grid grid-cols-2 gap-x-2 gap-y-1 border-t border-[var(--dl-border)]/70 pt-2 text-[10px] text-[var(--dl-muted)]">
               <span>
@@ -343,52 +386,131 @@ export function App() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Precision Glass Breadcrumb Bar */}
-        <header className="sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--dl-border)] bg-[var(--dl-surface)]/85 px-5 backdrop-blur-md">
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-[var(--dl-primary)]/35 to-transparent" />
-          <div className="flex items-center gap-2 text-xs">
-            <span className="font-medium text-[var(--dl-muted)]">
-              Decoder<span className="text-[var(--dl-success)]">Lab</span>
-            </span>
-            <span className="text-[var(--dl-border-strong)]">/</span>
-            <span className="font-mono-num rounded bg-[var(--dl-primary)]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--dl-primary)]">
-              {activeNav.num}
-            </span>
-            <span className="font-semibold text-[var(--dl-text)]">{activeNav.label}</span>
+        {/* Top Precision Glass Header + Global Study Context Bar */}
+        <header className="sticky top-0 z-30 flex flex-col border-b border-[var(--dl-border)] bg-[var(--dl-surface)]/90 backdrop-blur-md">
+          {/* Primary Breadcrumb + Utility Row */}
+          <div className="flex h-[48px] items-center justify-between px-5">
+            <div className="flex items-center gap-2 text-xs">
+              <span className="font-medium text-[var(--dl-muted)]">
+                Decoder<span className="text-[var(--dl-success)]">Lab</span>
+              </span>
+              <span className="text-[var(--dl-border-strong)]">/</span>
+              <span className="font-mono-num rounded bg-[var(--dl-primary)]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--dl-primary)]">
+                {activeNav.num}
+              </span>
+              <span className="font-semibold text-[var(--dl-text)]">{activeNav.label}</span>
+              <span className="hidden text-[11px] text-[var(--dl-muted)] md:inline">
+                — {activeNav.sub}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setShowGuide((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
+                  showGuide
+                    ? "border-[var(--dl-success)]/60 bg-[var(--dl-success)]/12 text-[var(--dl-success)]"
+                    : "dl-btn-secondary text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
+                }`}
+                title="Toggle step-by-step workspace guide"
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+                <span>How to Use</span>
+              </button>
+
+              <button
+                onClick={() => setPaletteOpen(true)}
+                className="dl-btn-secondary inline-flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
+              >
+                <Command className="h-3.5 w-3.5" />
+                <span>Quick Jump</span>
+                <kbd className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-1 text-[10px]">
+                  ⌘K
+                </kbd>
+              </button>
+
+              <button
+                onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+                className="dl-btn-secondary rounded-md p-1.5 text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
+                title="Toggle Precision Dark / Light Theme"
+              >
+                {theme === "dark" ? (
+                  <Sun className="h-3.5 w-3.5" />
+                ) : (
+                  <Moon className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowGuide((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
-                showGuide
-                  ? "border-[var(--dl-success)]/60 bg-[var(--dl-success)]/12 text-[var(--dl-success)]"
-                  : "dl-btn-secondary text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
-              }`}
-              title="Toggle step-by-step workspace guide"
-            >
-              <HelpCircle className="h-3.5 w-3.5" />
-              <span>How to Use</span>
-            </button>
+          {/* Persistent Global Study Bar synced across all 6 stages */}
+          <div className="relative flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dl-border)]/70 bg-[var(--dl-canvas)]/70 px-5 py-2 text-xs">
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-[var(--dl-primary)]/35 to-transparent" />
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Active Code Selector */}
+              <label className="flex items-center gap-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
+                  Active Code
+                </span>
+                <select
+                  value={studyCodeId}
+                  onChange={(e) => setStudyCodeId(e.target.value)}
+                  className="font-mono-num rounded-md border border-[var(--dl-border)] bg-[var(--dl-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--dl-text)]"
+                >
+                  {presets.length === 0 ? (
+                    <option value={studyCodeId}>{studyCodeId}</option>
+                  ) : (
+                    presets.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </label>
 
-            <button
-              onClick={() => setPaletteOpen(true)}
-              className="dl-btn-secondary inline-flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
-            >
-              <Command className="h-3.5 w-3.5" />
-              <span>Quick Jump</span>
-              <kbd className="font-mono-num rounded border border-[var(--dl-border)] bg-[var(--dl-canvas)] px-1 text-[10px]">
-                ⌘K
-              </kbd>
-            </button>
+              {/* Active Suite Selector */}
+              <label className="flex items-center gap-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
+                  Suite
+                </span>
+                <select
+                  value={studySuite}
+                  onChange={(e) => setStudySuite(e.target.value)}
+                  className="font-mono-num rounded-md border border-[var(--dl-border)] bg-[var(--dl-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--dl-text)]"
+                >
+                  <option value="all">All Suites</option>
+                  {availableSuites.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-            <button
-              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-              className="dl-btn-secondary rounded-md p-1.5 text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
-              title="Toggle Precision Dark / Light Theme"
-            >
-              {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-            </button>
+              {/* Target QPU Selector */}
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
+                  Target QPU
+                </span>
+                <div className="inline-flex rounded-md border border-[var(--dl-border)] bg-[var(--dl-surface)] p-0.5 text-[11px]">
+                  {QPU_OPTIONS.map((q) => (
+                    <button
+                      key={q.key}
+                      onClick={() => setStudyQpu(q.key)}
+                      className={`rounded px-2 py-0.5 transition-colors ${
+                        studyQpu === q.key
+                          ? "bg-[var(--dl-primary)]/20 font-semibold text-[var(--dl-primary)]"
+                          : "text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
+                      }`}
+                    >
+                      <span>{q.label}</span>{" "}
+                      <span className="font-mono-num text-[10px] opacity-80">({q.budget})</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
         </header>
 
@@ -406,64 +528,154 @@ export function App() {
                   {tab === "codes" && (
                     <>
                       <div>
-                        <strong className="text-[var(--dl-primary)]">1. Explore Orbits:</strong>{" "}
-                        Click any <code>O0–O5</code> pill or colored cell in <code>H_Z / H_X</code> to see shared weights in <code>EquivariantMPNN</code>.
+                        <strong className="text-[var(--dl-primary)]">
+                          1. Explore Visually:
+                        </strong>{" "}
+                        Toggle <strong>2D Grid</strong> vs <strong>Bipartite</strong>, hover any
+                        qubit/check to isolate its neighborhood, or overlay logical operators{" "}
+                        <code>L0–L7</code>.
                       </div>
                       <div>
-                        <strong className="text-[var(--dl-success)]">2. Build &amp; Save Custom:</strong>{" "}
-                        Click <strong>+ Build Custom Code</strong> to construct BB, HGP, or Raw CSS <code>(H_X, H_Z)</code> codes and save to your lab catalog.
+                        <strong className="text-[var(--dl-success)]">
+                          2. Build &amp; Save Custom:
+                        </strong>{" "}
+                        Click <strong>+ Build Custom Code</strong> to construct BB, HGP, or Raw CSS{" "}
+                        <code>(H_X, H_Z)</code> codes (verified with Gate G0).
                       </div>
                       <div>
-                        <strong className="text-[var(--dl-warning)]">3. Handoff to Benchmark:</strong>{" "}
-                        Click <strong>Benchmark Code</strong> to jump straight to 02 Experiments &amp; Pub pre-configured for this code.
-                      </div>
-                    </>
-                  )}
-                  {tab === "experiments" && (
-                    <>
-                      <div>
-                        <strong className="text-[var(--dl-primary)]">1. Run Live Sweep:</strong>{" "}
-                        Click <strong>+ New Experiment</strong> to simulate Depolarizing, Z-Biased, Erasure, or Crosstalk noise live on CPU.
-                      </div>
-                      <div>
-                        <strong className="text-[var(--dl-success)]">2. Inspect &amp; Debug:</strong>{" "}
-                        Click any curve point or table row for Wilson 95% CIs, SHA-256 hashes, and one-click failed-shot debugging.
-                      </div>
-                      <div>
-                        <strong className="text-[var(--dl-warning)]">3. Publish &amp; Archive:</strong>{" "}
-                        Open <strong>Publication &amp; Export Kit</strong> for white-theme SVGs, copyable LaTeX tables, Python scripts, and SHA-256 ZIP bundles.
+                        <strong className="text-[var(--dl-warning)]">
+                          3. Proceed to Noise:
+                        </strong>{" "}
+                        Your selected code stays synced in the Global Study Bar—click{" "}
+                        <strong>Next: Noise &amp; Data →</strong> to sample Stim error shots.
                       </div>
                     </>
                   )}
-                  {tab === "hardware" && (
+                  {tab === "noise" && (
                     <>
                       <div>
-                        <strong className="text-[var(--dl-primary)]">1. Check QPU Deadlines:</strong>{" "}
-                        Switch <strong>QPU Clock Deadline</strong> (1 µs / 100 µs / 1 ms) and <strong>B=1 vs B=64</strong> to see backlog feasibility.
+                        <strong className="text-[var(--dl-primary)]">
+                          1. Configure Channel:
+                        </strong>{" "}
+                        Choose Code-Capacity, Phenomenological, or Circuit-Level simulation across
+                        Depolarizing, Z-Biased (η), Erasure, or Crosstalk noise.
                       </div>
                       <div>
-                        <strong className="text-[var(--dl-success)]">2. Audit INT8 Flips:</strong>{" "}
-                        Compare FP32 vs. static INT8-PTQ/QAT compression and click <strong>Debug →</strong> to inspect any quantization flip shot.
+                        <strong className="text-[var(--dl-success)]">
+                          2. Inspect Distributions:
+                        </strong>{" "}
+                        Check Gate G1 (non-trivial syndromes), error/syndrome weight histograms, and
+                        per-detector trigger rates before benchmarking.
                       </div>
                       <div>
-                        <strong className="text-[var(--dl-warning)]">3. Train on Your Compute:</strong>{" "}
-                        Copy the pre-filled CLI / Slurm commands below to train and benchmark on your own GPU or HPC cluster.
+                        <strong className="text-[var(--dl-warning)]">
+                          3. Audit Sampled Shots:
+                        </strong>{" "}
+                        Download raw JSON shots or advance to <strong>03 Decoders</strong> to choose
+                        your classical, neural, or custom decoders.
                       </div>
                     </>
                   )}
-                  {tab === "debugger" && (
+                  {tab === "decoders" && (
                     <>
                       <div>
-                        <strong className="text-[var(--dl-primary)]">1. Inject Errors Live:</strong>{" "}
-                        Click data qubits (or <strong>Sample</strong>) to run FP32 ONNX, INT8-QAT ONNX &amp; BP+OSD live on CPU.
+                        <strong className="text-[var(--dl-primary)]">
+                          1. Compare Zoo &amp; ONNX:
+                        </strong>{" "}
+                        Inspect built-in classical baselines (MWPM, BP+OSD, BP+LSD), quantized ONNX
+                        models (FP32 / INT8-PTQ / INT8-QAT), and Gate G5 parity checks.
                       </div>
                       <div>
-                        <strong className="text-[var(--dl-success)]">2. Spot INT8 Drift:</strong>{" "}
-                        Toggle <code>|Δp| FP32 vs INT8</code> or click a decoder card to inspect its correction ring <code>C</code> on the graph.
+                        <strong className="text-[var(--dl-success)]">
+                          2. Audit INT8 Flips:
+                        </strong>{" "}
+                        Review FP32 → INT8 quantization impact and click <strong>Debug →</strong> to
+                        jump straight to any flipped shot in 05 Track &amp; Debug.
                       </div>
                       <div>
-                        <strong className="text-[var(--dl-warning)]">3. Run MCP Agent:</strong>{" "}
-                        Click <strong>Run Diagnosis</strong> on the right (no key needed, or BYOK) or click <code>shot_id ↗</code> to replay failed shots.
+                        <strong className="text-[var(--dl-warning)]">
+                          3. Bring Your Own Decoder:
+                        </strong>{" "}
+                        Switch to the <strong>BYO Decoder Plugin</strong> or{" "}
+                        <strong>BYO-HPC Slurm</strong> tab to register your own Python decoder or
+                        train with degeneracy-aware loss.
+                      </div>
+                    </>
+                  )}
+                  {tab === "benchmark" && (
+                    <>
+                      <div>
+                        <strong className="text-[var(--dl-primary)]">
+                          1. Run Standard Suite:
+                        </strong>{" "}
+                        Use one-click <strong>Depolarizing</strong> or{" "}
+                        <strong>Cat-Qubit Z-Bias (η=10)</strong> suites—or expand{" "}
+                        <strong>Custom Benchmark</strong>—to evaluate decoders live on CPU.
+                      </div>
+                      <div>
+                        <strong className="text-[var(--dl-success)]">
+                          2. Accuracy vs QPU Latency:
+                        </strong>{" "}
+                        Compare Block LER curves side-by-side with the{" "}
+                        <code>p99 µs</code> Pareto frontier against the Target QPU deadline in the
+                        Global Study Bar.
+                      </div>
+                      <div>
+                        <strong className="text-[var(--dl-warning)]">
+                          3. Deep-Link Failures:
+                        </strong>{" "}
+                        Inspect the standardized Leaderboard (95% CI, Syndrome OK %) and click{" "}
+                        <strong>Debug →</strong> on any row to replay a failed shot.
+                      </div>
+                    </>
+                  )}
+                  {tab === "track" && (
+                    <>
+                      <div>
+                        <strong className="text-[var(--dl-primary)]">
+                          1. Search &amp; Diff Runs:
+                        </strong>{" "}
+                        Use the W&amp;B-style Run Ledger to filter experiments by code/decoder/noise
+                        and check any two runs for an instant side-by-side metric diff.
+                      </div>
+                      <div>
+                        <strong className="text-[var(--dl-success)]">
+                          2. Live CPU Debugger:
+                        </strong>{" "}
+                        Switch to <strong>Live Debugger &amp; Agent</strong> to inject errors on the
+                        Tanner graph and compare FP32 vs INT8-PTQ vs INT8-QAT vs BP+OSD live.
+                      </div>
+                      <div>
+                        <strong className="text-[var(--dl-warning)]">
+                          3. Citation-Verified Agent:
+                        </strong>{" "}
+                        Click <strong>Run Diagnosis</strong> (zero key required, or BYOK) to trace
+                        logical errors back to exact <code>shot_id</code> records.
+                      </div>
+                    </>
+                  )}
+                  {tab === "publish" && (
+                    <>
+                      <div>
+                        <strong className="text-[var(--dl-primary)]">
+                          1. Verify Gates G0–G5:
+                        </strong>{" "}
+                        Review the automated scientific audit scorecard before exporting paper
+                        figures and tables.
+                      </div>
+                      <div>
+                        <strong className="text-[var(--dl-success)]">
+                          2. Journal-Light SVG &amp; LaTeX:
+                        </strong>{" "}
+                        Customize the white-background publication plot, download publication SVG,
+                        and copy the formatted <code>booktabs</code> LaTeX table.
+                      </div>
+                      <div>
+                        <strong className="text-[var(--dl-warning)]">
+                          3. Export SHA-256 ZIP:
+                        </strong>{" "}
+                        Download the self-contained reproducible archive (CSV, JSONL, LaTeX,{" "}
+                        <code>reproduce.py</code>, and SHA-256 manifest) for your paper appendix.
                       </div>
                     </>
                   )}
@@ -482,32 +694,51 @@ export function App() {
           {tab === "codes" && (
             <CodeSymmetryStudio
               presets={presets}
-              selectedPresetId={selectedPresetId}
-              onSelectPresetId={setSelectedPresetId}
+              selectedPresetId={studyCodeId}
+              onSelectPresetId={setStudyCodeId}
               onOpenInDebugger={handleOpenInDebugger}
-              onBenchmarkCode={handleBenchmarkCode}
+              onNextStage={() => setTab("noise")}
               onCodesChanged={() => void refreshCatalog()}
             />
           )}
-          {tab === "experiments" && (
-            <ExperimentPublicationStudio
+          {tab === "noise" && (
+            <NoiseDataLab
               theme={theme}
-              presets={presets}
-              targetCodeId={benchmarkTargetCode}
-              autoOpenRunner={benchmarkTargetCode !== null}
-              onClearTarget={() => setBenchmarkTargetCode(null)}
-              onInspectShotInDebugger={(r) => void handleInspectRunInDebugger(r)}
+              studyCodeId={studyCodeId}
+              onNextStage={() => setTab("decoders")}
             />
           )}
-          {tab === "hardware" && (
-            <HardwareQuantizationArena
-              theme={theme}
-              presets={presets}
+          {tab === "decoders" && (
+            <DecodersStudio
+              studyCodeId={studyCodeId}
               onInspectFlipInDebugger={handleInspectFlipInDebugger}
+              onNextStage={() => setTab("benchmark")}
             />
           )}
-          {tab === "debugger" && (
-            <PrecisionDebuggerAgent presets={presets} initialTarget={debuggerTarget} />
+          {tab === "benchmark" && (
+            <BenchmarkArena
+              theme={theme}
+              presets={presets}
+              studyCodeId={studyCodeId}
+              studySuite={studySuite}
+              studyQpu={studyQpu}
+              onSuiteCreated={handleSuiteCreated}
+              onInspectShotInDebugger={(r) => void handleInspectRunInDebugger(r)}
+              onNextStage={() => setTab("track")}
+              onGoToPublish={() => setTab("publish")}
+            />
+          )}
+          {tab === "track" && (
+            <TrackDebugStudio
+              presets={presets}
+              studyCodeId={studyCodeId}
+              initialTarget={debuggerTarget}
+              onInspectRunInDebugger={(r) => void handleInspectRunInDebugger(r)}
+              onNextStage={() => setTab("publish")}
+            />
+          )}
+          {tab === "publish" && (
+            <PublicationStudio studyCodeId={studyCodeId} studySuite={studySuite} />
           )}
         </main>
       </div>
