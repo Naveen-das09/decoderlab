@@ -73,15 +73,17 @@ flowchart TD
 
 ## Real Measured Seed Bundle Results (`bundles/v1_seed/`)
 
-Measured locally on CPU (`1` thread, batch size `1`, zero PyTorch in runtime, `Gate G0–G5 = PASS`):
+Measured locally on CPU (`1` thread, batch size `1`, zero PyTorch in runtime, `Gate G0–G5 = PASS`, `syndrome_bce` training objective, adaptive sampling up to `2,400` shots/point, `500`-shot paired FP32-vs-INT8 flip diagnostics at `p = 0.04`):
 
-| Code | Decoder / Precision | Model Size | Batch-1 `p99` | Neutral-Atom Ratio (1 ms) | Quantization Impact |
+| Code | Decoder / Precision | Model Size | Batch-1 `p99` | Neutral-Atom Ratio (1 ms) | Paired Quantization Impact (`p = 0.04`) |
 |---|---|---:|---:|---:|---|
-| `BB-18 [[18,4,4]]` | `equivariant_mpnn` FP32 | 171.3 KB | **66.0 µs** | `0.066×` | Baseline (`LER = 0.080`) |
-| `BB-18 [[18,4,4]]` | `equivariant_mpnn` INT8-QAT | **105.4 KB** (`1.62×`) | **96.3 µs** | `0.096×` | `LER = 0.068`, drift `0.0064` |
-| `BB-72 [[72,12,6]]` *(zero-shot from BB-18)* | `equivariant_mpnn` FP32 | 285.2 KB | 166.6 µs | `0.167×` | Baseline (`LER = 0.176`) |
-| `BB-72 [[72,12,6]]` *(zero-shot from BB-18)* | `equivariant_mpnn` INT8-QAT | **133.9 KB** (`2.13×`) | **156.4 µs** | `0.156×` | `LER = 0.184`, drift `0.0003` |
-| `BB-72 [[72,12,6]]` | `bposd` / `bplsd` (classical) | — | 91.1 / 125.9 µs | `0.091×` / `0.126×` | Classical baselines |
+| `Surface d=3 [[9,1,3]]` | `equivariant_mpnn` INT8-PTQ vs QAT | **104.2 KB** (`1.61×`) | — | — | PTQ: `22` flips (`LER 0.016→0.058`) · **QAT: `0` flips (`LER 0.014`)** |
+| `BB-18 [[18,4,4]]` | `equivariant_mpnn` FP32 | 171.3 KB | **77.8 µs** | `0.078×` | Baseline (`LER = 0.076`, `99.5%` syndrome-consistent at `p=0.01`) |
+| `BB-18 [[18,4,4]]` | `equivariant_mpnn` INT8-PTQ / QAT | **105.4 KB** (`1.62×`) | 130.4 / **124.2 µs** | `0.130×` / `0.124×` | PTQ: `0` flips (`0.076`) · QAT: `1` flip (`0.072`) |
+| `BB-72 [[72,12,6]]` *(zero-shot from BB-18)* | `equivariant_mpnn` FP32 | 285.2 KB | **166.5 µs** | `0.167×` | Baseline (`LER = 0.232`) |
+| `BB-72 [[72,12,6]]` *(zero-shot from BB-18)* | `equivariant_mpnn` INT8-PTQ | **133.9 KB** (`2.13×`) | 196.7 µs | `0.197×` | True PTQ on FP32 (`LER = 0.230`, `0` flips, drift `0.0001`) |
+| `BB-72 [[72,12,6]]` *(zero-shot from BB-18)* | `equivariant_mpnn` INT8-QAT | **133.9 KB** (`2.13×`) | **196.2 µs** | `0.196×` | True QAT transferred from BB-18 (`LER = 0.164`, `ΔLER = -6.8%`) |
+| `BB-72 [[72,12,6]]` | `bposd` / `bplsd` (classical) | — | 28.2 / **15.9 µs** | `0.028×` / `0.016×` | Classical baselines (`100%` syndrome-consistent) |
 
 ---
 
@@ -116,7 +118,7 @@ decoderlab code register --id steane7 -f steane.yaml       # Register any BB/HGP
 decoderlab code inspect --code bb72                        # Verify G0 algebra & symmetry orbits
 decoderlab run --config recipes/bb18_code_capacity.yaml    # Run validated sweep -> SQLite + Parquet
 decoderlab compare --db catalog.db --format latex          # Compare runs (table | json | latex) + G2
-decoderlab train --code bb18 --arch equivariant_mpnn --qat # Train FP32/INT8-QAT & verify Gate G5
+decoderlab train --code bb18 --loss degeneracy_aware --qat # Train FP32/INT8-QAT & verify Gate G5
 decoderlab bench-latency --models-dir models --db catalog.db
 decoderlab hpc-emit --suite v1_hpc --out-dir hpc_scripts   # Credential-free Slurm templates
 decoderlab hpc-merge --input ./hpc_out --db catalog.db     # Merge offline GPU/HPC bundle
@@ -142,6 +144,38 @@ decoderlab mcp --db bundles/v1_seed/catalog.db             # Start native 5-tool
 
 - **Single-Container (Hugging Face Spaces Docker — 2 vCPU / 16 GB RAM Free):** Push this repo to a Docker Space; `Dockerfile` builds `web/dist` and serves both the PyTorch-free FastAPI backend and the 4-stage UI on port `7860`.
 - **Split Deployment:** Deploy `web/` to **Vercel** / **Cloudflare Pages** (set `VITE_API_BASE` to your backend URL) and the lean `Dockerfile` to HF Spaces / Render / Fly.io.
+
+---
+
+## Extensible Python SDK
+
+```python
+import decoderlab as dl
+
+code = dl.build_code(dl.CodeConfig(family="bb", preset="bb18"))
+store = dl.RunStore("my_lab.db")
+
+recipe = dl.ExperimentRecipe(
+    suite_id="bb18_adaptive",
+    code=dl.CodeConfig(family="bb", preset="bb18"),
+    noise_sweep=[dl.NoiseConfig(p=0.01), dl.NoiseConfig(p=0.03)],
+    decoders=[dl.DecoderConfig(name="bposd"), dl.DecoderConfig(name="bplsd")],
+    shots_per_point=500,
+    target_failures=20,   # Adaptive stopping for tight low-p Wilson CIs
+    max_shots=3000,
+)
+runs = dl.run_experiment_recipe(recipe, store)
+dl.export_reproducible_bundle(store, "bb18_bundle.zip", suite_id="bb18_adaptive")
+```
+
+Researchers can plug in custom code families or decoders without modifying core modules via `dl.register_code_family(name, family)` and `dl.register_decoder(name, factory)`.
+
+---
+
+## Roadmap (`v0.2+`)
+- **Sparse Message Passing (`n ≥ 288`):** Dense orbit `MatMul` maximizes CPU ONNX INT8 `QLinearMatMul` throughput for `n ≤ 144`; `v0.2` adds sparse `scatter_add` / Triton CSR kernels for large `n ≥ 288–1000+` qLDPC codes.
+- **Circuit-Level qLDPC Synthesis:** Automated hook-error-safe CNOT extraction scheduling for general Bivariate Bicycle and Hypergraph Product codes (currently `code_capacity` & multi-round `phenomenological` for qLDPC; full `circuit_level` for Surface codes).
+- **Large-Scale GPU Benchmark Suite:** Hardware-measured NVIDIA FP16 Triton + CUDA Graph and TensorRT INT8 profiles on `BB-72` / `BB-144` via `hpc-emit` + `hpc-merge`.
 
 ---
 

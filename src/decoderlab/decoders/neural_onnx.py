@@ -35,12 +35,14 @@ class ONNXNeuralDecoder(Decoder):
         onnx_path: str | Path,
         *,
         use_osd: bool = False,
+        enforce_syndrome: bool = False,
         osd_order: int = 0,
         precision: str = "fp32",
         num_threads: int = 1,
     ) -> None:
         self.onnx_path = Path(onnx_path)
         self.use_osd = use_osd
+        self.enforce_syndrome = enforce_syndrome or use_osd
         self.osd_order = osd_order
         self.precision = precision
         self.num_threads = num_threads
@@ -90,7 +92,7 @@ class ONNXNeuralDecoder(Decoder):
         self._built = built_circuit
         self._h_mat = h_mat
         self._l_mat = l_mat
-        if self.use_osd:
+        if self.use_osd or self.enforce_syndrome:
             self._osd_decoder = BpOsdDecoder(
                 csc_matrix(h_mat),
                 channel_probs=np.full(exp_n, 0.02, dtype=np.float64),
@@ -125,6 +127,9 @@ class ONNXNeuralDecoder(Decoder):
         posteriors = np.zeros((shots, n), dtype=np.float32)
         corrections = np.zeros((shots, n), dtype=np.uint8)
         latencies_us = np.zeros(shots, dtype=np.float64)
+        osd_fallbacks = 0
+        syn_u8 = np.asarray(syndromes, dtype=np.uint8)
+        h_int = self._h_mat.astype(np.int64)
 
         for i in range(shots):
             s_i = syn[i : i + 1]
@@ -135,13 +140,23 @@ class ONNXNeuralDecoder(Decoder):
             if self.use_osd and self._osd_decoder is not None:
                 osd_probs = np.clip(probs.astype(np.float64), 1e-6, 1.0 - 1e-6)
                 self._osd_decoder.update_channel_probs(osd_probs)
-                corr = np.asarray(self._osd_decoder.decode(syn[i].astype(np.uint8)), dtype=np.uint8)
+                corr = np.asarray(self._osd_decoder.decode(syn_u8[i]), dtype=np.uint8)
+                osd_fallbacks += 1
             else:
                 corr = (probs >= 0.5).astype(np.uint8)
+                if self.enforce_syndrome and self._osd_decoder is not None:
+                    pred_syn = (h_int @ corr.astype(np.int64)) % 2
+                    if not np.array_equal(pred_syn, syn_u8[i]):
+                        osd_probs = np.clip(probs.astype(np.float64), 1e-6, 1.0 - 1e-6)
+                        self._osd_decoder.update_channel_probs(osd_probs)
+                        corr = np.asarray(self._osd_decoder.decode(syn_u8[i]), dtype=np.uint8)
+                        osd_fallbacks += 1
             latencies_us[i] = (time.perf_counter_ns() - t0) / 1000.0
             posteriors[i] = probs.astype(np.float32)
             corrections[i] = corr
 
+        check_syns = (corrections.astype(np.int64) @ h_int.T) % 2
+        syndrome_consistent = float(np.mean(np.all(check_syns == syn_u8, axis=1)))
         obs_preds = ((corrections.astype(np.int64) @ self._l_mat.astype(np.int64).T) % 2).astype(
             np.uint8
         )
@@ -153,6 +168,9 @@ class ONNXNeuralDecoder(Decoder):
             diagnostics={
                 "precision": self.precision,
                 "use_osd": self.use_osd,
+                "enforce_syndrome": self.enforce_syndrome,
+                "syndrome_consistency_rate": syndrome_consistent,
+                "osd_fallback_rate": float(osd_fallbacks / max(1, shots)),
                 "onnx_path": str(self.onnx_path),
             },
         )

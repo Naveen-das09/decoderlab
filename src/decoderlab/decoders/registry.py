@@ -45,6 +45,7 @@ def _make_onnx_neural(params: dict[str, Any], *, use_osd: bool) -> Decoder:
     return ONNXNeuralDecoder(
         onnx_path=str(onnx_path),
         use_osd=use_osd,
+        enforce_syndrome=bool(params.get("enforce_syndrome", use_osd)),
         osd_order=int(params.get("osd_order", 0)),
         precision=str(params.get("precision", "fp32")),
         num_threads=int(params.get("num_threads", 1)),

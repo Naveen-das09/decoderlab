@@ -19,12 +19,12 @@
   "gate_g5": {
     "gate": "G5",
     "passed": false,
-    "detail": "FAIL: equivariance violated (max_abs_err=5.09e+00 >= 1e-04) across 1 generator(s)",
+    "detail": "FAIL: equivariance violated (max_abs_err=5.79e+00 >= 1e-04) across 1 generator(s)",
     "metrics": {
-      "max_abs_err": 5.09278678894043,
+      "max_abs_err": 5.7859320640563965,
       "atol": 0.0001,
       "num_generators": 1
     }
   },
-  "created_at": "2026-12-07T22:30:20.134918Z"
+  "created_at": "2026-12-08T13:01:01.796747Z"
 }

@@ -196,7 +196,57 @@ def run_experiment_recipe(recipe: ExperimentRecipe, store: RunStore) -> list[Run
                 )
                 logical_errors = np.any(res.observable_preds != ds.observables, axis=1)
                 num_fail = int(np.sum(logical_errors))
-                g3 = run_gate_g3(num_fail, recipe.shots_per_point)
+                total_shots = int(ds.syndromes.shape[0])
+                latencies_all = [res.latencies_us]
+
+                # Adaptive sampling: draw additional deterministic batches until target_failures
+                if (
+                    recipe.target_failures is not None
+                    and recipe.max_shots is not None
+                    and recipe.max_shots > total_shots
+                ):
+                    extra_round = 1
+                    while num_fail < recipe.target_failures and total_shots < recipe.max_shots:
+                        batch_n = min(recipe.shots_per_point, recipe.max_shots - total_shots)
+                        extra_ds = sample_dataset(
+                            code,
+                            noise,
+                            shots=batch_n,
+                            seed=point_seed + extra_round * 7919,
+                            simulation_mode=recipe.simulation_mode,
+                            basis=basis,
+                            rounds=recipe.rounds,
+                            split_id="eval",
+                        )
+                        extra_res = decoder.decode_batch(
+                            extra_ds.syndromes,
+                            channel_llrs=extra_ds.channel_llrs,
+                            erasure_masks=extra_ds.erasure_masks,
+                        )
+                        extra_fail = int(
+                            np.sum(
+                                np.any(extra_res.observable_preds != extra_ds.observables, axis=1)
+                            )
+                        )
+                        num_fail += extra_fail
+                        total_shots += batch_n
+                        latencies_all.append(extra_res.latencies_us)
+                        extra_round += 1
+
+                combined_lat = (
+                    np.concatenate(latencies_all) if len(latencies_all) > 1 else latencies_all[0]
+                )
+                syn_rate: float | None = res.diagnostics.get("syndrome_consistency_rate")
+                if (
+                    syn_rate is None
+                    and recipe.simulation_mode == "code_capacity"
+                    and res.corrections is not None
+                ):
+                    h_chk = code.hz if basis == "Z" else code.hx
+                    pred_syn = (res.corrections.astype(np.int64) @ h_chk.astype(np.int64).T) % 2
+                    syn_rate = float(np.mean(np.all(pred_syn == ds.syndromes, axis=1)))
+
+                g3 = run_gate_g3(num_fail, total_shots)
                 gates: list[GateResult] = [gate_g0, gate_g1, g3["gate"]]
                 validated = all(g.passed for g in gates)
 
@@ -214,15 +264,16 @@ def run_experiment_recipe(recipe: ExperimentRecipe, store: RunStore) -> list[Run
                     circuit_hash=built.circuit_hash,
                     dem_hash=built.dem_hash,
                     rng_seed=point_seed,
-                    num_shots=recipe.shots_per_point,
+                    num_shots=total_shots,
                     num_logical_errors=num_fail,
                     logical_error_rate=g3["logical_error_rate"],
                     ci_low=g3["ci_low"],
                     ci_high=g3["ci_high"],
                     is_upper_bound=g3["is_upper_bound"],
                     upper_bound=g3["upper_bound"],
-                    latency=summarize_latencies(res.latencies_us, batch_size=1),
+                    latency=summarize_latencies(combined_lat, batch_size=1),
                     bp_convergence_rate=res.diagnostics.get("bp_convergence_rate"),
+                    syndrome_consistency_rate=syn_rate,
                     gate_results=gates,
                     validated=validated,
                 )

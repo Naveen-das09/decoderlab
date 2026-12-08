@@ -48,11 +48,12 @@ def build_seed_bundle(bundle_dir: Path = Path("bundles/v1_seed")) -> dict[str, i
     store = RunStore(db_path)
 
     suite_id = "v1_flagship_seed"
-    trained_models: dict[str, EquivariantMPNN] = {}
+    trained_fp32: dict[str, EquivariantMPNN] = {}
+    trained_qat: dict[str, EquivariantMPNN] = {}
     onnx_paths: dict[tuple[str, str], Path] = {}
     manifests_by_key: dict[tuple[str, str], ModelManifest] = {}
 
-    # 1. Train & quantize EquivariantMPNN (C=32, T=3) for surface_d3, hgp25, and bb18
+    # 1. Train & quantize EquivariantMPNN (C=32, T=3, syndrome_bce) for surface_d3, hgp25, bb18
     for preset in ("surface_d3", "hgp25", "bb18"):
         cfg = resolve_preset_config(preset)
         inst = build_code(cfg)
@@ -65,11 +66,12 @@ def build_seed_bundle(bundle_dir: Path = Path("bundles/v1_seed")) -> dict[str, i
             epochs=6,
             batch_size=64,
             p_values=(0.015, 0.03, 0.05, 0.07),
+            loss_type="syndrome_bce",
             seed=42,
         )
         model_fp32, m_fp32 = train_mpnn(inst, basis="Z", config=tcfg)
         assert isinstance(model_fp32, EquivariantMPNN)
-        trained_models[preset] = model_fp32
+        trained_fp32[preset] = model_fp32
         g5 = run_gate_g5_equivariance(model_fp32, inst, basis="Z")
 
         fp32_path = export_model_to_onnx(model_fp32, models_dir / f"{preset}_equiv_fp32.onnx")
@@ -81,7 +83,7 @@ def build_seed_bundle(bundle_dir: Path = Path("bundles/v1_seed")) -> dict[str, i
             cal_ds.channel_llrs,
         )
 
-        # INT8-QAT fine-tuning
+        # INT8-QAT fine-tuning (train_mpnn deep-copies init_model so model_fp32 stays untouched)
         qat_cfg = TrainConfig(
             arch="equivariant_mpnn",
             hidden_dim=32,
@@ -92,10 +94,13 @@ def build_seed_bundle(bundle_dir: Path = Path("bundles/v1_seed")) -> dict[str, i
             batch_size=64,
             lr=1e-3,
             p_values=(0.015, 0.03, 0.05, 0.07),
+            loss_type="syndrome_bce",
             seed=43,
             qat=True,
         )
         model_qat, _ = train_mpnn(inst, basis="Z", config=qat_cfg, init_model=model_fp32)
+        assert isinstance(model_qat, EquivariantMPNN)
+        trained_qat[preset] = model_qat
         qat_tmp = export_model_to_onnx(model_qat, models_dir / f".{preset}_qat_tmp.onnx")
         qat_path = quantize_onnx_static_int8(
             qat_tmp,
@@ -124,20 +129,32 @@ def build_seed_bundle(bundle_dir: Path = Path("bundles/v1_seed")) -> dict[str, i
             onnx_paths[(preset, prec)] = path
             manifests_by_key[(preset, prec)] = mf
 
-    # 2. Zero-shot transfer BB-18 -> BB-72 (exact 6 monomial orbits) + INT8 quantization
+    # 2. Authentic Zero-shot transfer BB-18 -> BB-72: separate FP32, PTQ, and genuine QAT
     bb72_cfg = resolve_preset_config("bb72")
     bb72 = build_code(bb72_cfg)
-    bb72_model = trained_models["bb18"].transfer_weights_to(extract_tanner_orbit_graph(bb72, "Z"))
-    g5_bb72 = run_gate_g5_equivariance(bb72_model, bb72, basis="Z")
-    bb72_fp32 = export_model_to_onnx(bb72_model, models_dir / "bb72_zeroshot_equiv_fp32.onnx")
-    cal72 = sample_dataset(bb72, NoiseConfig(p=0.03), shots=96, seed=88, basis="Z")
-    bb72_int8 = quantize_onnx_static_int8(
+    bb72_graph = extract_tanner_orbit_graph(bb72, "Z")
+    bb72_fp32_model = trained_fp32["bb18"].transfer_weights_to(bb72_graph)
+    bb72_qat_model = trained_qat["bb18"].transfer_weights_to(bb72_graph)
+    g5_bb72 = run_gate_g5_equivariance(bb72_fp32_model, bb72, basis="Z")
+    cal72 = sample_dataset(bb72, NoiseConfig(p=0.03), shots=128, seed=88, basis="Z")
+
+    bb72_fp32 = export_model_to_onnx(bb72_fp32_model, models_dir / "bb72_zeroshot_equiv_fp32.onnx")
+    bb72_ptq = quantize_onnx_static_int8(
         bb72_fp32,
+        models_dir / "bb72_zeroshot_equiv_int8_ptq.onnx",
+        cal72.syndromes,
+        cal72.channel_llrs,
+    )
+    bb72_qat_tmp = export_model_to_onnx(bb72_qat_model, models_dir / ".bb72_qat_tmp.onnx")
+    bb72_qat = quantize_onnx_static_int8(
+        bb72_qat_tmp,
         models_dir / "bb72_zeroshot_equiv_int8_qat.onnx",
         cal72.syndromes,
         cal72.channel_llrs,
     )
-    for prec, path in (("fp32", bb72_fp32), ("int8_qat", bb72_int8)):
+    bb72_qat_tmp.unlink(missing_ok=True)
+
+    for prec, path in (("fp32", bb72_fp32), ("int8_ptq", bb72_ptq), ("int8_qat", bb72_qat)):
         mf = ModelManifest(
             model_id=f"bb72_zeroshot_equiv_{prec}",
             arch="equivariant_mpnn",
@@ -147,7 +164,7 @@ def build_seed_bundle(bundle_dir: Path = Path("bundles/v1_seed")) -> dict[str, i
             hidden_dim=32,
             num_iters=3,
             num_orbits=bb72.num_z_orbits,
-            num_params=bb72_model.num_trainable_params(),
+            num_params=bb72_fp32_model.num_trainable_params(),
             file_size_kb=path.stat().st_size / 1024.0,
             onnx_path=str(path.relative_to(bundle_dir)),
             gate_g5=g5_bb72,
@@ -195,7 +212,9 @@ def build_seed_bundle(bundle_dir: Path = Path("bundles/v1_seed")) -> dict[str, i
                 rounds=1,
                 noise_sweep=p_sweep,
                 decoders=decs,
-                shots_per_point=300,
+                shots_per_point=800,
+                target_failures=20,
+                max_shots=2400,
                 seed=42,
                 max_reservoir_shots=60,
             ),
@@ -215,7 +234,9 @@ def build_seed_bundle(bundle_dir: Path = Path("bundles/v1_seed")) -> dict[str, i
                 DecoderConfig(name="mwpm", params={"erasure_aware": False}),
                 DecoderConfig(name="bposd", params={"max_iter": 25, "osd_order": 0}),
             ],
-            shots_per_point=300,
+            shots_per_point=800,
+            target_failures=20,
+            max_shots=2400,
             seed=77,
             max_reservoir_shots=60,
         ),
@@ -228,7 +249,7 @@ def build_seed_bundle(bundle_dir: Path = Path("bundles/v1_seed")) -> dict[str, i
         inst = build_code(cfg)
         noise = NoiseConfig(noise_type="depolarizing", p=0.04)
         built = build_stim_circuit(inst, noise, simulation_mode="code_capacity", basis="Z")
-        ds = sample_dataset(inst, noise, shots=250, seed=555, simulation_mode="code_capacity")
+        ds = sample_dataset(inst, noise, shots=500, seed=555, simulation_mode="code_capacity")
 
         dec_fp32 = build_decoder(
             DecoderConfig(

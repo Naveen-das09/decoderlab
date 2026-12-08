@@ -83,6 +83,8 @@ class ExperimentRecipe(BaseModel):
     noise_sweep: list[NoiseConfig] = Field(min_length=1)
     decoders: list[DecoderConfig] = Field(min_length=1)
     shots_per_point: int = Field(default=1000, ge=1)
+    target_failures: int | None = Field(default=None, ge=1)
+    max_shots: int | None = Field(default=None, ge=1)
     seed: int = 42
     allow_single_basis: bool = False
     max_reservoir_shots: int = Field(default=200, ge=0)
@@ -115,6 +117,7 @@ class RunRecord(BaseModel):
     upper_bound: float | None = Field(default=None, ge=0.0, le=1.0)
     latency: LatencySummary
     bp_convergence_rate: float | None = Field(default=None, ge=0.0, le=1.0)
+    syndrome_consistency_rate: float | None = Field(default=None, ge=0.0, le=1.0)
     gate_results: list[GateResult] = Field(default_factory=list)
     validated: bool = False
 
@@ -178,6 +181,7 @@ class LatencyProfileRecord(BaseModel):
     throughput_shots_per_sec: float = Field(ge=0.0)
     model_size_kb: float = Field(default=0.0, ge=0.0)
     backlog_ratios: dict[str, float] = Field(default_factory=dict)
+    phase_breakdown_us: dict[str, float] = Field(default_factory=dict)
 
 
 class QuantFlipRecord(BaseModel):

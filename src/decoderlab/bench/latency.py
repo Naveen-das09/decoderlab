@@ -69,10 +69,21 @@ def benchmark_onnx_latency(
         session.run(["logits"], feed)
 
     per_call_us = np.zeros(measure_iters, dtype=np.float64)
+    pre_us = np.zeros(measure_iters, dtype=np.float64)
+    inf_us = np.zeros(measure_iters, dtype=np.float64)
+    post_us = np.zeros(measure_iters, dtype=np.float64)
     for i in range(measure_iters):
         t0 = time.perf_counter_ns()
-        session.run(["logits"], feed)
-        per_call_us[i] = (time.perf_counter_ns() - t0) / 1000.0
+        feed_i = {"syndrome": np.ascontiguousarray(syn), "channel_llrs": np.ascontiguousarray(llrs)}
+        t1 = time.perf_counter_ns()
+        logits = session.run(["logits"], feed_i)[0]
+        t2 = time.perf_counter_ns()
+        _ = (logits >= 0.0).astype(np.uint8)
+        t3 = time.perf_counter_ns()
+        pre_us[i] = (t1 - t0) / 1000.0
+        inf_us[i] = (t2 - t1) / 1000.0
+        post_us[i] = (t3 - t2) / 1000.0
+        per_call_us[i] = (t3 - t0) / 1000.0
 
     lat = summarize_latencies(per_call_us, batch_size=batch_size)
     mean_sec = max(lat.mean_us * 1e-6, 1e-12)
@@ -99,6 +110,12 @@ def benchmark_onnx_latency(
         throughput_shots_per_sec=throughput,
         model_size_kb=path.stat().st_size / 1024.0,
         backlog_ratios=compute_backlog_ratios(lat.p99_us, rounds=1),
+        phase_breakdown_us={
+            "preprocess_mean_us": round(float(np.mean(pre_us)), 3),
+            "inference_mean_us": round(float(np.mean(inf_us)), 3),
+            "postprocess_mean_us": round(float(np.mean(post_us)), 3),
+            "total_p99_us": round(lat.p99_us, 3),
+        },
     )
 
 
@@ -155,4 +172,10 @@ def benchmark_classical_latency(
         throughput_shots_per_sec=throughput,
         model_size_kb=0.0,
         backlog_ratios=compute_backlog_ratios(lat.p99_us, rounds=built.rounds),
+        phase_breakdown_us={
+            "preprocess_mean_us": 0.0,
+            "inference_mean_us": round(lat.mean_us, 3),
+            "postprocess_mean_us": 0.0,
+            "total_p99_us": round(lat.p99_us, 3),
+        },
     )

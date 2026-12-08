@@ -14,7 +14,7 @@
   "num_iters": 3,
   "num_orbits": 6,
   "num_params": 44609,
-  "file_size_kb": 133.923828125,
+  "file_size_kb": 133.9208984375,
   "onnx_path": "models/bb72_zeroshot_equiv_int8_qat.onnx",
   "gate_g5": {
     "gate": "G5",
@@ -26,5 +26,5 @@
       "num_generators": 2
     }
   },
-  "created_at": "2026-12-07T22:30:22.105450Z"
+  "created_at": "2026-12-08T13:01:04.028507Z"
 }

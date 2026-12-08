@@ -18,6 +18,17 @@ _FAMILIES: dict[str, CodeFamily] = {
     "css": CustomCSSCode(),
 }
 
+
+def register_code_family(name: str, family: CodeFamily) -> None:
+    """Register a custom algebraic code family without modifying core DecoderLab modules."""
+    _FAMILIES[name.lower().strip()] = family
+
+
+def list_registered_code_families() -> list[str]:
+    """Return all registered code family names."""
+    return sorted(_FAMILIES)
+
+
 _PRESET_SHORTCUTS: dict[str, CodeConfig] = {
     "surface_d3": CodeConfig(family="surface", distance=3),
     "surface_d5": CodeConfig(family="surface", distance=5),

@@ -251,6 +251,10 @@ def train_cmd(
         Literal["equivariant_mpnn", "standard_mpnn"],
         typer.Option("--arch", help="Neural decoder architecture"),
     ] = "equivariant_mpnn",
+    loss: Annotated[
+        Literal["bce", "syndrome_bce", "degeneracy_aware"],
+        typer.Option("--loss", help="Training objective: bce, syndrome_bce, or degeneracy_aware"),
+    ] = "syndrome_bce",
     hidden_dim: Annotated[int, typer.Option("--hidden-dim")] = 32,
     num_iters: Annotated[int, typer.Option("--num-iters")] = 4,
     epochs: Annotated[int, typer.Option("--epochs")] = 8,
@@ -289,6 +293,7 @@ def train_cmd(
         epochs=epochs,
         train_shots=train_shots,
         val_shots=max(200, train_shots // 5),
+        loss_type=loss,
     )
     model_fp32, m_fp32 = train_mpnn(inst, basis="Z", config=tcfg)
     g5 = run_gate_g5_equivariance(model_fp32, inst, basis="Z")
@@ -340,6 +345,7 @@ def train_cmd(
             val_shots=max(200, train_shots // 5),
             lr=1e-3,
             qat=True,
+            loss_type=loss,
         )
         model_qat, _ = train_mpnn(inst, basis="Z", config=qat_cfg, init_model=model_fp32)
         qat_fp32_tmp = export_model_to_onnx(
