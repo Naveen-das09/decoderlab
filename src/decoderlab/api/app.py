@@ -38,7 +38,7 @@ from decoderlab.schemas import (
     ExperimentRecipe,
     NoiseConfig,
 )
-from decoderlab.store.bundle import export_reproducible_bundle
+from decoderlab.store.bundle import _format_latex_table, export_reproducible_bundle
 from decoderlab.store.catalog import RunStore
 from decoderlab.validation.gates import run_gate_g0, run_gate_g2
 
@@ -634,6 +634,7 @@ def create_app(
             "title": req.title,
             "gate_g2": g2.model_dump(),
             "csv": csv_buf.getvalue(),
+            "latex_table": _format_latex_table(runs),
             "manifest": {
                 "generator": f"decoderlab=={__version__}",
                 "run_count": len(runs),

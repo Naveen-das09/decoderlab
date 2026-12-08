@@ -1,6 +1,6 @@
 /** Strictly typed REST client for DecoderLab's stateless CPU FastAPI backend. */
 
-export type WorkspaceTab = "codes" | "arena" | "debugger";
+export type WorkspaceTab = "codes" | "experiments" | "hardware" | "debugger";
 
 export interface CodeConfig {
   family: "surface" | "hgp" | "bb" | "css";
@@ -268,6 +268,7 @@ export interface ExportBundleResponse {
   title: string;
   gate_g2: GateResult;
   csv: string;
+  latex_table?: string;
   manifest: Record<string, unknown>;
   python_script: string;
 }

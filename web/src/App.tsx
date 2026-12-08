@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
-  BarChart3,
   BookOpen,
   Command,
   Cpu,
+  FlaskConical,
+  Gauge,
   HelpCircle,
   Hexagon,
   Moon,
@@ -22,7 +23,8 @@ import {
 } from "./api/client";
 import { CommandPalette, type CommandItem } from "./components/CommandPalette";
 import { CodeSymmetryStudio } from "./workspaces/CodeSymmetryStudio";
-import { QuantLatencyArena } from "./workspaces/QuantLatencyArena";
+import { ExperimentPublicationStudio } from "./workspaces/ExperimentPublicationStudio";
+import { HardwareQuantizationArena } from "./workspaces/HardwareQuantizationArena";
 import {
   PrecisionDebuggerAgent,
   type DeepLinkShot,
@@ -31,7 +33,10 @@ import {
 function readInitialTab(): WorkspaceTab {
   const params = new URLSearchParams(window.location.search);
   const tab = params.get("tab");
-  if (tab === "codes" || tab === "arena" || tab === "debugger") return tab;
+  if (tab === "codes" || tab === "experiments" || tab === "hardware" || tab === "debugger") {
+    return tab;
+  }
+  if (tab === "arena") return "experiments";
   return "codes";
 }
 
@@ -41,9 +46,10 @@ export function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [presets, setPresets] = useState<CodePreset[]>([]);
   const [selectedPresetId, setSelectedPresetId] = useState<string>("bb18");
+  const [benchmarkTargetCode, setBenchmarkTargetCode] = useState<string | null>(null);
   const [debuggerTarget, setDebuggerTarget] = useState<DeepLinkShot | null>(null);
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
-  const [showGuide, setShowGuide] = useState<boolean>(true);
+  const [showGuide, setShowGuide] = useState<boolean>(false);
 
   // Sync theme class on document root
   useEffect(() => {
@@ -65,7 +71,7 @@ export function App() {
     window.history.replaceState({}, "", url.toString());
   }, [tab, selectedPresetId]);
 
-  // Global keyboard shortcuts: Cmd/Ctrl+K, 1/2/3 workspace switch
+  // Global keyboard shortcuts: Cmd/Ctrl+K, 1/2/3/4 workspace switch
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -76,8 +82,9 @@ export function App() {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.key === "1") setTab("codes");
-      if (e.key === "2") setTab("arena");
-      if (e.key === "3") setTab("debugger");
+      if (e.key === "2") setTab("experiments");
+      if (e.key === "3") setTab("hardware");
+      if (e.key === "4") setTab("debugger");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -92,6 +99,11 @@ export function App() {
   useEffect(() => {
     void refreshCatalog();
   }, []);
+
+  const handleBenchmarkCode = (codeId: string) => {
+    setBenchmarkTargetCode(codeId);
+    setTab("experiments");
+  };
 
   const handleOpenInDebugger = (cfg: CodeConfig) => {
     setDebuggerTarget({ codeConfig: cfg });
@@ -118,23 +130,30 @@ export function App() {
     const base: CommandItem[] = [
       {
         id: "tab-codes",
-        label: "Workspace 1 · Algebraic Code & Symmetry Studio",
-        group: "Workspace",
+        label: "01 · Code Studio (Construct, Verify & Orbits)",
+        group: "Workflow",
         hint: "1",
         action: () => setTab("codes"),
       },
       {
-        id: "tab-arena",
-        label: "Workspace 2 · Quantization & Latency Pareto Arena",
-        group: "Workspace",
+        id: "tab-experiments",
+        label: "02 · Experiment & Publication Studio (Sweeps, LER, LaTeX, ZIP)",
+        group: "Workflow",
         hint: "2",
-        action: () => setTab("arena"),
+        action: () => setTab("experiments"),
+      },
+      {
+        id: "tab-hardware",
+        label: "03 · Hardware & Quantization (QPU Clocks, INT8, BYO-HPC)",
+        group: "Workflow",
+        hint: "3",
+        action: () => setTab("hardware"),
       },
       {
         id: "tab-debugger",
-        label: "Workspace 3 · Live Precision Debugger & Agent Traces",
-        group: "Workspace",
-        hint: "3",
+        label: "04 · Live Debugger & Agent (CPU Sandbox, MCP Traces)",
+        group: "Workflow",
+        hint: "4",
         action: () => setTab("debugger"),
       },
       {
@@ -168,22 +187,29 @@ export function App() {
     {
       id: "codes",
       num: "01",
-      label: "Code & Symmetry",
-      sub: "Algebra · Tanner · Orbits",
+      label: "Code Studio",
+      sub: "Construct · Verify · Orbits",
       icon: Hexagon,
     },
     {
-      id: "arena",
+      id: "experiments",
       num: "02",
-      label: "Quant & Latency",
-      sub: "LER · Pareto · QPU Clocks",
-      icon: BarChart3,
+      label: "Experiments & Pub",
+      sub: "Sweeps · LER · LaTeX · ZIP",
+      icon: FlaskConical,
+    },
+    {
+      id: "hardware",
+      num: "03",
+      label: "Hardware & Quant",
+      sub: "QPU Clocks · INT8 · HPC",
+      icon: Gauge,
     },
     {
       id: "debugger",
-      num: "03",
-      label: "Precision Debugger",
-      sub: "Live ONNX · Agent Traces",
+      num: "04",
+      label: "Debugger & Agent",
+      sub: "Live CPU · MCP Traces",
       icon: Activity,
     },
   ];
@@ -192,8 +218,8 @@ export function App() {
 
   return (
     <div className="flex min-h-screen bg-[var(--dl-canvas)] text-[var(--dl-text)]">
-      {/* Calm Precision Left Rail (220px) */}
-      <aside className="flex w-[224px] shrink-0 flex-col justify-between border-r border-[var(--dl-border)] bg-[var(--dl-surface)] p-3.5">
+      {/* Calm Precision Left Rail (228px) */}
+      <aside className="flex w-[228px] shrink-0 flex-col justify-between border-r border-[var(--dl-border)] bg-[var(--dl-surface)] p-3.5">
         <div className="flex flex-col gap-5">
           {/* Brand */}
           <div className="flex items-center gap-2.5 px-1">
@@ -210,10 +236,10 @@ export function App() {
             </div>
           </div>
 
-          {/* Strictly 3 Workspaces */}
+          {/* 4-Stage Research Workflow Pipeline */}
           <nav className="flex flex-col gap-1">
             <div className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-widest text-[var(--dl-muted)]">
-              Workspaces
+              Research Pipeline
             </div>
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -251,7 +277,7 @@ export function App() {
           <div className="rounded-md border border-[var(--dl-border)] bg-[var(--dl-canvas)] p-3 text-[11px]">
             <div className="mb-1.5 flex items-center justify-between">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--dl-muted)]">
-                Active Bundle
+                Active Catalog
               </span>
               <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--dl-success)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--dl-success)]" />
@@ -265,7 +291,7 @@ export function App() {
               <span>{health?.counts.runs ?? 0} runs</span>
               <span>{health?.counts.models ?? 0} ONNX</span>
               <span>{health?.counts.latency_profiles ?? 0} profiles</span>
-              <span>{health?.counts.agent_traces ?? 0} traces</span>
+              <span>{health?.counts.custom_codes ?? 0} custom</span>
             </div>
           </div>
         </div>
@@ -294,6 +320,7 @@ export function App() {
           <div className="flex items-center gap-2 text-xs">
             <span className="text-[var(--dl-muted)]">DecoderLab</span>
             <span className="text-[var(--dl-border)]">/</span>
+            <span className="font-mono-num text-[var(--dl-primary)]">{activeNav.num}</span>
             <span className="font-semibold text-[var(--dl-text)]">{activeNav.label}</span>
           </div>
 
@@ -339,15 +366,7 @@ export function App() {
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-2">
                   <span className="rounded bg-[var(--dl-primary)]/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--dl-primary)]">
-                    Quick Guide · {activeNav.label}
-                  </span>
-                  <span className="text-[11px] text-[var(--dl-muted)]">
-                    {tab === "codes" &&
-                      "Construct algebraic codes, inspect symmetries, and verify Gate G0 CSS algebra."}
-                    {tab === "arena" &&
-                      "Run custom live sweeps or compare classical & quantized neural decoders against QPU cycle clocks."}
-                    {tab === "debugger" &&
-                      "Inject physical errors or erasures live on CPU and audit automated MCP deployment diagnoses."}
+                    Quick Guide · {activeNav.num} {activeNav.label}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 gap-2 pt-0.5 text-[11px] text-[var(--dl-text)] md:grid-cols-3">
@@ -355,31 +374,47 @@ export function App() {
                     <>
                       <div>
                         <strong className="text-[var(--dl-primary)]">1. Explore Orbits:</strong>{" "}
-                        Click any <code>O0–O5</code> pill to highlight Tanner edges sharing tied weights in <code>EquivariantMPNN</code>.
+                        Click any <code>O0–O5</code> pill or colored cell in <code>H_Z / H_X</code> to see shared weights in <code>EquivariantMPNN</code>.
                       </div>
                       <div>
-                        <strong className="text-[var(--dl-success)]">2. Cross-Link Matrix:</strong>{" "}
-                        Click any colored cell in <code>H_Z / H_X</code> to isolate that exact stabilizer check and data qubit.
+                        <strong className="text-[var(--dl-success)]">2. Build &amp; Save Custom:</strong>{" "}
+                        Click <strong>+ Build Custom Code</strong> to construct BB, HGP, or Raw CSS <code>(H_X, H_Z)</code> codes and save to your lab catalog.
                       </div>
                       <div>
-                        <strong className="text-[var(--dl-warning)]">3. Build Your Own:</strong>{" "}
-                        Click <strong>Custom Algebra</strong> to edit BB polynomials or HGP seed matrices and test Gate G0 live.
+                        <strong className="text-[var(--dl-warning)]">3. Handoff to Benchmark:</strong>{" "}
+                        Click <strong>Benchmark Code</strong> to jump straight to 02 Experiments &amp; Pub pre-configured for this code.
                       </div>
                     </>
                   )}
-                  {tab === "arena" && (
+                  {tab === "experiments" && (
                     <>
                       <div>
                         <strong className="text-[var(--dl-primary)]">1. Run Live Sweep:</strong>{" "}
-                        Click <strong>+ New Experiment</strong> to sweep your own noise model (try <code>Z-biased</code> or <code>Erasure</code>) live.
+                        Click <strong>+ New Experiment</strong> to simulate Depolarizing, Z-Biased, Erasure, or Crosstalk noise live on CPU.
                       </div>
                       <div>
-                        <strong className="text-[var(--dl-success)]">2. Inspect Any Point:</strong>{" "}
-                        Click any dot on the LER plot to view Wilson 95% CIs, SHA-256 hashes, and jump straight to failed shots.
+                        <strong className="text-[var(--dl-success)]">2. Inspect &amp; Debug:</strong>{" "}
+                        Click any curve point or table row for Wilson 95% CIs, SHA-256 hashes, and one-click failed-shot debugging.
                       </div>
                       <div>
-                        <strong className="text-[var(--dl-warning)]">3. Check QPU Backlog:</strong>{" "}
-                        Switch <strong>QPU Clock</strong> (1 µs / 100 µs / 1 ms) and export paper-ready white-theme SVG + Python scripts.
+                        <strong className="text-[var(--dl-warning)]">3. Publish &amp; Archive:</strong>{" "}
+                        Open <strong>Publication &amp; Export Kit</strong> for white-theme SVGs, copyable LaTeX tables, Python scripts, and SHA-256 ZIP bundles.
+                      </div>
+                    </>
+                  )}
+                  {tab === "hardware" && (
+                    <>
+                      <div>
+                        <strong className="text-[var(--dl-primary)]">1. Check QPU Deadlines:</strong>{" "}
+                        Switch <strong>QPU Clock Deadline</strong> (1 µs / 100 µs / 1 ms) and <strong>B=1 vs B=64</strong> to see backlog feasibility.
+                      </div>
+                      <div>
+                        <strong className="text-[var(--dl-success)]">2. Audit INT8 Flips:</strong>{" "}
+                        Compare FP32 vs. static INT8-PTQ/QAT compression and click <strong>Debug →</strong> to inspect any quantization flip shot.
+                      </div>
+                      <div>
+                        <strong className="text-[var(--dl-warning)]">3. Train on Your Compute:</strong>{" "}
+                        Copy the pre-filled CLI / Slurm commands below to train and benchmark on your own GPU or HPC cluster.
                       </div>
                     </>
                   )}
@@ -387,7 +422,7 @@ export function App() {
                     <>
                       <div>
                         <strong className="text-[var(--dl-primary)]">1. Inject Errors Live:</strong>{" "}
-                        Click any data qubit (or <strong>Sample</strong>) to run FP32 ONNX, INT8-QAT ONNX &amp; BP+OSD live on CPU.
+                        Click data qubits (or <strong>Sample</strong>) to run FP32 ONNX, INT8-QAT ONNX &amp; BP+OSD live on CPU.
                       </div>
                       <div>
                         <strong className="text-[var(--dl-success)]">2. Spot INT8 Drift:</strong>{" "}
@@ -395,7 +430,7 @@ export function App() {
                       </div>
                       <div>
                         <strong className="text-[var(--dl-warning)]">3. Run MCP Agent:</strong>{" "}
-                        Click <strong>Run Diagnosis</strong> on the right (no key needed, or BYOK) or click <code>shot_id ↗</code> to load failed shots.
+                        Click <strong>Run Diagnosis</strong> on the right (no key needed, or BYOK) or click <code>shot_id ↗</code> to replay failed shots.
                       </div>
                     </>
                   )}
@@ -404,7 +439,7 @@ export function App() {
               <button
                 onClick={() => setShowGuide(false)}
                 className="rounded p-1 text-[var(--dl-muted)] hover:bg-[var(--dl-surface-2)] hover:text-[var(--dl-text)]"
-                title="Hide guide (re-open via 'How to Use' anytime)"
+                title="Hide guide"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -417,14 +452,24 @@ export function App() {
               selectedPresetId={selectedPresetId}
               onSelectPresetId={setSelectedPresetId}
               onOpenInDebugger={handleOpenInDebugger}
+              onBenchmarkCode={handleBenchmarkCode}
               onCodesChanged={() => void refreshCatalog()}
             />
           )}
-          {tab === "arena" && (
-            <QuantLatencyArena
+          {tab === "experiments" && (
+            <ExperimentPublicationStudio
               theme={theme}
               presets={presets}
+              targetCodeId={benchmarkTargetCode}
+              autoOpenRunner={benchmarkTargetCode !== null}
+              onClearTarget={() => setBenchmarkTargetCode(null)}
               onInspectShotInDebugger={(r) => void handleInspectRunInDebugger(r)}
+            />
+          )}
+          {tab === "hardware" && (
+            <HardwareQuantizationArena
+              theme={theme}
+              presets={presets}
               onInspectFlipInDebugger={handleInspectFlipInDebugger}
             />
           )}

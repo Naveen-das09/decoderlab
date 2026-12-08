@@ -5,9 +5,10 @@ import {
   BookmarkPlus,
   CheckCircle2,
   Cpu,
+  FlaskConical,
   Grid3X3,
   Layers,
-  Sliders,
+  Plus,
   Trash2,
 } from "lucide-react";
 import { api, type CodeConfig, type CodeInspectResponse, type CodePreset } from "../api/client";
@@ -28,6 +29,7 @@ interface CodeSymmetryStudioProps {
   selectedPresetId: string;
   onSelectPresetId: (id: string) => void;
   onOpenInDebugger: (config: CodeConfig) => void;
+  onBenchmarkCode?: (codeId: string) => void;
   onCodesChanged?: () => void;
 }
 
@@ -38,6 +40,7 @@ export function CodeSymmetryStudio({
   selectedPresetId,
   onSelectPresetId,
   onOpenInDebugger,
+  onBenchmarkCode,
   onCodesChanged,
 }: CodeSymmetryStudioProps) {
   const [data, setData] = useState<CodeInspectResponse | null>(null);
@@ -299,18 +302,18 @@ export function CodeSymmetryStudio({
           })}
           <button
             onClick={() => setShowCustom((v) => !v)}
-            className={`ml-1 inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+            className={`ml-1 inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
               showCustom
-                ? "border-[var(--dl-success)] bg-[var(--dl-success)]/15 text-[var(--dl-success)]"
-                : "border-[var(--dl-border)] bg-[var(--dl-canvas)] text-[var(--dl-muted)] hover:text-[var(--dl-text)]"
+                ? "border border-[var(--dl-success)] bg-[var(--dl-success)]/15 text-[var(--dl-success)]"
+                : "bg-[var(--dl-success)] text-[#0C1422] hover:opacity-90"
             }`}
           >
-            <Sliders className="h-3.5 w-3.5" />
-            Custom Algebra
+            <Plus className="h-3.5 w-3.5" />
+            {showCustom ? "Close Builder" : "Build Custom Code"}
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-md border border-[var(--dl-border)] bg-[var(--dl-canvas)] p-0.5 text-xs">
             {(["Z", "X"] as const).map((s) => (
               <button
@@ -331,11 +334,21 @@ export function CodeSymmetryStudio({
             ))}
           </div>
 
+          {onBenchmarkCode && (
+            <button
+              onClick={() => onBenchmarkCode(selectedPresetId)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--dl-primary)]/60 bg-[var(--dl-primary)]/15 px-3 py-1.5 text-xs font-semibold text-[var(--dl-primary)] transition-colors hover:bg-[var(--dl-primary)]/25"
+            >
+              <FlaskConical className="h-3.5 w-3.5" />
+              Benchmark Code
+            </button>
+          )}
+
           <button
             onClick={() => onOpenInDebugger(activeConfig)}
             className="inline-flex items-center gap-1.5 rounded-md bg-[var(--dl-primary)] px-3 py-1.5 text-xs font-semibold text-[#0C1422] transition-opacity hover:opacity-90"
           >
-            Live Debugger
+            Debug Live
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
