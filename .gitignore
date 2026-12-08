@@ -29,6 +29,10 @@ data/generated/
 # Frontend
 web/node_modules/
 web/dist/
+src/decoderlab/web_static/
+
+# Local design assets
+design/
 
 # macOS
 .DS_Store

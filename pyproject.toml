@@ -57,12 +57,22 @@ dev = [
     "types-PyYAML>=6.0.12",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Naveen-das09/decoderlab"
+Repository = "https://github.com/Naveen-das09/decoderlab"
+Issues = "https://github.com/Naveen-das09/decoderlab/issues"
+
 [project.scripts]
 decoderlab = "decoderlab.cli:app"
 decoderlab-mcp = "decoderlab.mcp.server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/decoderlab"]
+artifacts = ["src/decoderlab/web_static/**"]
+
+[tool.hatch.build.targets.sdist]
+artifacts = ["src/decoderlab/web_static/**"]
+exclude = ["web/node_modules", "bundles/v1_seed/artifacts", "design", "docs/DecoderLab_Product_Document_v1.pdf"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

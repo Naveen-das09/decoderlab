@@ -494,17 +494,39 @@ def export_bundle_cmd(
 
 @app.command("serve")
 def serve_cmd(
-    db: Annotated[Path, typer.Option("--db")] = Path("bundles/v1_seed/catalog.db"),
+    db: Annotated[
+        Path | None,
+        typer.Option(
+            "--db", help="Path to SQLite catalog (auto-detects bundles/v1_seed or creates local)"
+        ),
+    ] = None,
     host: Annotated[str, typer.Option("--host")] = "127.0.0.1",
     port: Annotated[int, typer.Option("--port")] = 8000,
-    static_dir: Annotated[Path | None, typer.Option("--static-dir")] = None,
+    static_dir: Annotated[
+        Path | None,
+        typer.Option("--static-dir", help="Optional built web UI directory (auto-detected)"),
+    ] = None,
 ) -> None:
-    """Launch the stateless CPU FastAPI server (and optional built React UI)."""
+    """Launch the stateless CPU FastAPI server and 4-workspace React Web Workbench."""
     import uvicorn
 
     from decoderlab.api.app import create_app
 
-    api = create_app(db_path=db, static_dir=static_dir)
+    resolved_db = db
+    if resolved_db is None:
+        seed_candidate = Path("bundles/v1_seed/catalog.db")
+        resolved_db = seed_candidate if seed_candidate.exists() else Path("decoderlab_catalog.db")
+
+    resolved_static = static_dir
+    if resolved_static is None:
+        packaged_static = Path(__file__).resolve().parent / "web_static"
+        local_dist = Path("web/dist")
+        if local_dist.exists():
+            resolved_static = local_dist
+        elif packaged_static.exists():
+            resolved_static = packaged_static
+
+    api = create_app(db_path=resolved_db, static_dir=resolved_static)
     uvicorn.run(api, host=host, port=port)
 
 

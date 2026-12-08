@@ -1,12 +1,12 @@
-.PHONY: install dev test lint seed web-build docker
+.PHONY: install dev test lint seed web-build wheel docker
 
 install:
 	uv sync --extra dev --extra train --extra serve
 	cd web && npm install
 
 dev:
-	@echo "Starting FastAPI backend on http://127.0.0.1:8000 (serving built UI if present)..."
-	uv run decoderlab serve --db bundles/v1_seed/catalog.db --static-dir web/dist --host 127.0.0.1 --port 8000
+	@echo "Starting FastAPI backend on http://127.0.0.1:8000 (auto-serving built UI)..."
+	uv run decoderlab serve --host 127.0.0.1 --port 8000
 
 test:
 	uv run pytest -v
@@ -23,6 +23,12 @@ seed:
 
 web-build:
 	cd web && npm run build
+
+wheel: web-build
+	rm -rf src/decoderlab/web_static dist
+	cp -R web/dist src/decoderlab/web_static
+	uv build --no-sources
+	rm -rf src/decoderlab/web_static
 
 docker:
 	docker compose up --build
