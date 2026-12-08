@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: decoderlab
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: DECODERLAB_DB
+        value: /app/bundles/v1_seed/catalog.db
+      - key: DECODERLAB_MODELS_DIR
+        value: /app/bundles/v1_seed/models
