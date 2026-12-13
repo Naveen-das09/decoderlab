@@ -4,7 +4,7 @@ Public Python SDK surface for constructing quantum codes, plugging in custom dec
 running Gate G0-G5 validated benchmarks, and exporting reproducible experiment bundles.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from decoderlab.codes.base import CodeAlgebraError, CodeFamily, CodeInstance
 from decoderlab.codes.registry import (

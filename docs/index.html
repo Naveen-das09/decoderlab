@@ -574,7 +574,7 @@
       <a class="brand" href="#overview">
         <img src="assets/decoderlab-mark.png" alt="DecoderLab emblem" />
         <span>Decoder<span class="mint">Lab</span> Docs</span>
-        <span class="version-pill">v0.1.0</span>
+        <span class="version-pill">v0.2.0</span>
       </a>
       <div class="topbar-actions">
         <a class="pill-btn" href="https://pypi.org/project/decoderlab/" target="_blank" rel="noreferrer">PyPI</a>
@@ -590,7 +590,7 @@
           <div class="nav-group-title">Getting Started</div>
           <a class="nav-link active" href="#overview">Overview</a>
           <a class="nav-link" href="#quickstart">Installation &amp; Quickstart</a>
-          <a class="nav-link" href="#workbench">4-Stage Web Workbench</a>
+          <a class="nav-link" href="#workbench">6-Stage Web Workbench</a>
         </div>
         <div class="nav-group">
           <div class="nav-group-title">Core Research Workflow</div>
@@ -616,9 +616,9 @@
             <div>
               <h1>Decoder<span style="color: var(--accent)">Lab</span> Documentation</h1>
               <p>
-                Open-source platform for algebraic quantum error-correcting codes, symmetry-equivariant
-                neural decoders, static INT8 &amp; GPU latency profiling, reproducible experiment bundles,
-                and a 4-stage interactive workbench.
+                Open-source platform for algebraic quantum error-correcting codes, live Stim noise
+                simulation, symmetry-equivariant neural decoders, static INT8 &amp; GPU latency
+                profiling, reproducible experiment bundles, and a 6-stage interactive workbench.
               </p>
             </div>
           </div>
@@ -647,7 +647,7 @@
           <div id="install-serve" class="tab-panel active">
             <div class="code-wrap">
               <div class="code-head">
-                <span>bash — turnkey dashboard (bundles 4-stage UI + verified seed catalog + 12 ONNX models)</span>
+                <span>bash — turnkey dashboard (bundles 6-stage UI + verified seed catalog + 12 ONNX models)</span>
                 <button class="copy-btn" data-copy='pip install "decoderlab[serve]"
 decoderlab serve'>Copy</button>
               </div>
@@ -707,64 +707,92 @@ uv run decoderlab serve</pre>
           </div>
         </section>
 
-        <!-- 4-Stage Workbench -->
+        <!-- 6-Stage Workbench -->
         <section id="workbench">
-          <h2>4-Stage Interactive Web Workbench</h2>
+          <h2>6-Stage Interactive Web Workbench</h2>
           <p class="lead">
-            The web workbench organizes the end-to-end QEC research loop into four sequential stages
-            (keyboard shortcuts <code>1</code>–<code>4</code> and <code>⌘K</code> quick jump).
+            The web workbench organizes the end-to-end QEC research story into six sequential stages
+            synced by a persistent <strong>Global Study Bar</strong> (<code>Active Code</code> ·
+            <code>Suite</code> · <code>Target QPU</code>), with keyboard shortcuts
+            <code>1</code>–<code>6</code> and <code>⌘K</code> quick jump.
           </p>
 
           <div class="grid-2">
             <div class="shot-card">
-              <img src="assets/01-code-studio.png" alt="01 Code Studio" />
+              <img src="assets/01-codes.png" alt="01 Codes" />
               <div class="shot-body">
-                <div class="card-title"><span class="badge">01</span> Code Studio</div>
+                <div class="card-title"><span class="badge">01</span> Codes</div>
                 <p>
-                  Inspect built-in presets or click <strong>+ Build Custom Code</strong> to define
-                  Bivariate Bicycle polynomials, HGP seed matrices, or raw binary CSS
-                  <code>(H_X, H_Z)</code>. Verify Gate G0, inspect symmetry orbits, save to your lab
-                  catalog, and hand off straight to benchmarking or live debugging.
+                  Explore built-in Surface, HGP, and Bivariate Bicycle codes (including IBM Gross
+                  <code>bb144 [[144,12,12]]</code>) on an interactive <strong>2D toric checkerboard
+                  lattice</strong> or Bipartite Tanner view. Overlay logical operators
+                  <code>L_Z/L_X</code>, inspect symmetry orbits, or build custom CSS codes verified
+                  by Gate G0.
                 </p>
               </div>
             </div>
 
             <div class="shot-card">
-              <img src="assets/02-experiments-pub.png" alt="02 Experiments and Publication" />
+              <img src="assets/02-noise-data.png" alt="02 Noise and Data" />
               <div class="shot-body">
-                <div class="card-title"><span class="badge mint">02</span> Experiments &amp; Pub</div>
+                <div class="card-title"><span class="badge mint">02</span> Noise &amp; Data</div>
                 <p>
-                  Click <strong>+ New Experiment</strong> to run live CPU Monte Carlo sweeps across
-                  Depolarizing, Z-Biased, Erasure, or Crosstalk noise on any built-in or saved custom
-                  code. Click any point for Wilson 95% CIs, then open the <strong>Publication &amp;
-                  Export Kit</strong> for white-theme SVGs, copyable LaTeX tables, Python scripts, and
-                  SHA-256 ZIP bundles.
+                  Sample Stim error datasets live on CPU across Depolarizing, Z-Biased
+                  (<code>η</code>), Erasure, and Crosstalk channels. Verify Gate G1 noiseless
+                  sanity, inspect error/syndrome weight distributions and per-detector trigger
+                  rates, and export sampled shots as JSON.
                 </p>
               </div>
             </div>
 
             <div class="shot-card">
-              <img src="assets/03-hardware-quant.png" alt="03 Hardware and Quantization" />
+              <img src="assets/03-decoders.png" alt="03 Decoders" />
               <div class="shot-body">
-                <div class="card-title"><span class="badge warn">03</span> Hardware &amp; Quant</div>
+                <div class="card-title"><span class="badge warn">03</span> Decoders</div>
                 <p>
-                  Compare batch-1 and batch-64 <code>p99</code> latency Pareto frontiers against
-                  Superconducting (1 µs), Trapped-Ion (100 µs), and Neutral-Atom (1 ms) cycle clocks.
-                  Audit paired FP32 → INT8-PTQ/QAT flip diagnostics and copy pre-filled CLI / Slurm
-                  commands to train on your own GPU or HPC cluster.
+                  Browse registered classical, neural, hybrid, and custom plugin decoders alongside
+                  the Static ONNX Model Zoo (FP32 / INT8-PTQ / INT8-QAT, Gate G5). Audit paired
+                  quantization flips or copy ready-to-run Local QAT, BYO-Decoder plugin, and
+                  BYO-HPC Slurm recipes.
                 </p>
               </div>
             </div>
 
             <div class="shot-card">
-              <img src="assets/04-debugger-agent.png" alt="04 Debugger and Agent" />
+              <img src="assets/04-benchmark.png" alt="04 Benchmark" />
               <div class="shot-body">
-                <div class="card-title"><span class="badge">04</span> Debugger &amp; Agent</div>
+                <div class="card-title"><span class="badge">04</span> Benchmark</div>
                 <p>
-                  Click qubits on the Tanner graph to inject X errors or erasures and compare FP32
-                  ONNX, INT8-PTQ, INT8-QAT, Equiv+OSD, BP+OSD, and BP+LSD live on CPU. Run the
-                  stateless Deployment-Budget Diagnosis Agent (zero-key deterministic or BYOK) with
-                  automatic citation verification and shot-level replay.
+                  Run one-click standard suites (Depolarizing, Cat-Qubit Z-Bias <code>η=10</code>)
+                  or custom sweeps live on CPU. Compare Block LER side-by-side with the
+                  <code>p99 µs</code> latency Pareto frontier against the active QPU clock, and
+                  inspect the standardized Leaderboard.
+                </p>
+              </div>
+            </div>
+
+            <div class="shot-card">
+              <img src="assets/05-track-debug.png" alt="05 Track and Debug" />
+              <div class="shot-body">
+                <div class="card-title"><span class="badge mint">05</span> Track &amp; Debug</div>
+                <p>
+                  Filter and diff any two runs side-by-side in the W&amp;B-style SQLite/Parquet
+                  Run Ledger, or switch to the Live CPU Debugger &amp; Citation-Verified Diagnosis
+                  Agent to inject errors on the Tanner graph and replay failed or INT8-flipped
+                  shots.
+                </p>
+              </div>
+            </div>
+
+            <div class="shot-card">
+              <img src="assets/06-publish.png" alt="06 Publish" />
+              <div class="shot-body">
+                <div class="card-title"><span class="badge warn">06</span> Publish</div>
+                <p>
+                  Review the automated <strong>Gates G0–G5 Reproducibility Scorecard</strong>,
+                  customize and download white-theme <strong>Journal-Light SVGs</strong>, copy
+                  formatted LaTeX tables and standalone <code>reproduce.py</code> scripts, and
+                  export a SHA-256 verified <code>.zip</code> archive.
                 </p>
               </div>
             </div>
@@ -805,8 +833,8 @@ uv run decoderlab serve</pre>
                   <td><code>bposd</code>, <code>bplsd</code>, <code>equivariant_mpnn</code></td>
                 </tr>
                 <tr>
-                  <td><code>bb18</code> / <code>bb72</code></td>
-                  <td><code>[[18,4,4]]</code> / <code>[[72,12,6]]</code></td>
+                  <td><code>bb18</code> / <code>bb72</code> / <code>bb144</code></td>
+                  <td><code>[[18,4,4]]</code> / <code>[[72,12,6]]</code> / <code>[[144,12,12]]</code></td>
                   <td>6 abelian translation orbits</td>
                   <td><code>bposd</code>, <code>bplsd</code>, <code>equivariant_mpnn</code> (zero-shot transfer)</td>
                 </tr>
@@ -1087,7 +1115,7 @@ dl.register_decoder("my_decoder", lambda params: MyCustomDecoder())</pre>
               <tbody>
                 <tr>
                   <td><code>decoderlab serve [--db PATH] [--port 8000]</code></td>
-                  <td>Launch the PyTorch-free FastAPI backend and 4-stage interactive web workbench.</td>
+                  <td>Launch the PyTorch-free FastAPI backend and 6-stage interactive web workbench.</td>
                 </tr>
                 <tr>
                   <td><code>decoderlab code list / inspect / register</code></td>
@@ -1169,8 +1197,8 @@ dl.register_decoder("my_decoder", lambda params: MyCustomDecoder())</pre>
         <section id="bundles">
           <h2>Reproducible Experiment Bundles (<code>.zip</code>)</h2>
           <p>
-            Export any experiment suite from <strong>02 Experiments &amp; Pub → Publication &amp;
-            Export Kit</strong> or via <code>decoderlab export-bundle</code> for paper supplementary
+            Export any experiment suite from <strong>06 Publish → Download Reproducible Bundle
+            (.zip)</strong> or via <code>decoderlab export-bundle</code> for paper supplementary
             material or Zenodo archival. Every bundle includes:
           </p>
           <div class="code-wrap">
@@ -1191,7 +1219,7 @@ dl.register_decoder("my_decoder", lambda params: MyCustomDecoder())</pre>
         </section>
 
         <footer>
-          <span>DecoderLab v0.1.0 · Apache-2.0 License · Built by Naveen Das</span>
+          <span>DecoderLab v0.2.0 · Apache-2.0 License · Built by Naveen Das</span>
           <span>
             <a href="https://pypi.org/project/decoderlab/" target="_blank" rel="noreferrer">PyPI</a> ·
             <a href="https://github.com/Naveen-das09/decoderlab" target="_blank" rel="noreferrer">GitHub</a> ·

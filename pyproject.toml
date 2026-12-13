@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "decoderlab"
-version = "0.1.0"
+version = "0.2.0"
 description = "Algebraic Quantum Codes, Symmetry-Equivariant Neural Decoders & Low-Latency Quantized/GPU Inference Platform"
 readme = "README.md"
 license = { text = "Apache-2.0" }

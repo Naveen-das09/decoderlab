@@ -19,17 +19,21 @@
 
 > **The Real-Time QEC Backlog Problem:** Quantum processors emit error syndromes every **~1 µs** (superconducting), **~100 µs** (trapped ions), or **~1 ms** (neutral atoms). Research FP32 PyTorch neural decoders often achieve strong logical error rates on paper—but fail in practice when batch-size-1 inference falls behind the hardware syndrome clock.
 
-**DecoderLab** is an open-source, end-to-end scientific and ML-systems workbench built one layer above `stim`, `pymatching`, `ldpc`, `PyTorch`, `ONNX Runtime`, and `Triton`. It connects **pure algebraic code construction** (`Surface`, `HGP`, `Bivariate Bicycle`, and arbitrary raw `CSS`) $\to$ **automorphism symmetry-equivariant message-passing decoders** $\to$ **real static INT8 (`PTQ` & `QAT`) ONNX quantization & CUDA-Graph Triton kernels** $\to$ **a 4-stage interactive web workbench, reproducible ZIP bundler, and native MCP server**.
+**DecoderLab** is an open-source, end-to-end scientific and ML-systems workbench built one layer above `stim`, `pymatching`, `ldpc`, `PyTorch`, `ONNX Runtime`, and `Triton`. It connects **pure algebraic code construction** (`Surface`, `HGP`, `Bivariate Bicycle` including IBM Gross `[[144,12,12]]`, and arbitrary raw `CSS`) $\to$ **live Stim noise exploration** $\to$ **automorphism symmetry-equivariant message-passing decoders & BYO-decoder plugins** $\to$ **real static INT8 (`PTQ` & `QAT`) ONNX quantization & CUDA-Graph Triton kernels** $\to$ **a 6-stage interactive web workbench, reproducible ZIP bundler, and native MCP server**.
 
 ---
 
-## 4-Stage Interactive Research Pipeline
+## 6-Stage Interactive Research Pipeline
 
-| 01 · Code Studio *(Construct, Verify & Orbits)* | 02 · Experiments & Pub *(Live Sweeps, LER, LaTeX & ZIP)* |
+Synced end-to-end via the persistent **Global Study Bar** (`Active Code` · `Suite` · `Target QPU`) with keyboard shortcuts `1`–`6` and `⌘K` Quick Jump:
+
+| 01 · Codes *(2D Toric Lattice, Orbits & Custom CSS)* | 02 · Noise & Data *(Live Stim Channels & Distributions)* |
 | :---: | :---: |
-| ![Code Studio](docs/assets/01-code-studio.png) | ![Experiments & Publication](docs/assets/02-experiments-pub.png) |
-| **03 · Hardware & Quant *(QPU Clocks, INT8 & BYO-HPC)*** | **04 · Debugger & Agent *(Live CPU Sandbox & MCP Traces)*** |
-| ![Hardware & Quantization](docs/assets/03-hardware-quant.png) | ![Live Debugger & Agent](docs/assets/04-debugger-agent.png) |
+| ![01 Codes](docs/assets/01-codes.png) | ![02 Noise & Data](docs/assets/02-noise-data.png) |
+| **03 · Decoders *(Zoo, ONNX INT8 & BYO Plugin)*** | **04 · Benchmark *(Standard Suites, LER & QPU Pareto)*** |
+| ![03 Decoders](docs/assets/03-decoders.png) | ![04 Benchmark](docs/assets/04-benchmark.png) |
+| **05 · Track & Debug *(Run Ledger, CPU Sandbox & Agent)*** | **06 · Publish *(Gates G0–G5, Journal SVG, LaTeX & ZIP)*** |
+| ![05 Track & Debug](docs/assets/05-track-debug.png) | ![06 Publish](docs/assets/06-publish.png) |
 
 ---
 
@@ -61,7 +65,7 @@ flowchart TD
     subgraph UI["Production & Agentic Interfaces"]
         API["FastAPI Backend (PyTorch-free CPU REST + OpenAPI)"]
         MCP["Native MCP Server (decoderlab-mcp · 5 Typed Tools)"]
-        WEB["4-Stage Research Web Workbench (React + TS + ECharts)"]
+        WEB["6-Stage Research Web Workbench (React + TS + ECharts)"]
     end
 
     STORE --> API
@@ -91,7 +95,7 @@ Measured locally on CPU (`1` thread, batch size `1`, zero PyTorch in runtime, `G
 
 ## Quickstart (60 Seconds)
 
-### Option A — Instant Install from PyPI (Includes 4-Stage UI & Seed Bundle)
+### Option A — Instant Install from PyPI (Includes 6-Stage UI & Seed Bundle)
 ```bash
 pip install "decoderlab[serve]"
 decoderlab serve
@@ -106,7 +110,7 @@ uv sync --extra dev --extra serve --extra train
 # 2. Inspect BB-72 algebra, 6 translation symmetry orbits, and Gate G0
 uv run decoderlab code inspect --code bb72
 
-# 3. Build & launch the 4-stage web workbench
+# 3. Build & launch the 6-stage web workbench
 cd web && npm install && npm run build && cd ..
 uv run decoderlab serve --port 8000
 ```
@@ -142,7 +146,7 @@ decoderlab mcp --db bundles/v1_seed/catalog.db             # Start native 5-tool
 
 ## Free-Tier Deployment
 
-- **Single-Container (Hugging Face Spaces Docker — 2 vCPU / 16 GB RAM Free):** Push this repo to a Docker Space; `Dockerfile` builds `web/dist` and serves both the PyTorch-free FastAPI backend and the 4-stage UI on port `7860`.
+- **Single-Container (Docker — Render / Fly.io / Self-Hosted):** `Dockerfile` builds `web/dist` and serves both the PyTorch-free FastAPI backend and the 6-stage UI on port `7860` (`render.yaml` included for one-click Render deploys).
 - **Split Deployment:** Deploy `web/` to **Vercel** / **Cloudflare Pages** (set `VITE_API_BASE` to your backend URL) and the lean `Dockerfile` to HF Spaces / Render / Fly.io.
 
 ---
